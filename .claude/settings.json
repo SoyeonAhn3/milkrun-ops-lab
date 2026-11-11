@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "test -f \"$HOME/.claude/dev-harness/check.py\" || { echo \"검사기 설치본이 없어 검사하지 않았습니다: $HOME/.claude/dev-harness/check.py\" >&2; exit 1; }; python \"$HOME/.claude/dev-harness/check.py\" stop" } ] }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/quality.json)",
+      "Edit(/.claude/settings.json)",
+      "Bash(*check.py*accept*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(rm -r*)",
+      "Bash(rm -fr*)",
+      "Bash(rm -R*)",
+      "PowerShell(*check.py*accept*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git reset --hard*)",
+      "PowerShell(git clean *)",
+      "PowerShell(Remove-Item *-Recurse*)",
+      "PowerShell(rm -r*)"
+    ],
+    "ask": ["Bash(git push *)", "PowerShell(git push *)"]
+  }
+}
