@@ -17,7 +17,7 @@
 - `docs/phases/`: Phase 완료 기록 `phase-<N>.md`. 기획서의 Stage N이 Phase N이다. 작성 시점 기록이며 현재 코드의 근거로 쓰지 않는다
 
 ## 파일 지도
-- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.1. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
+- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.2. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
 
 ## 하네스
