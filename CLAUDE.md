@@ -21,4 +21,4 @@
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
 
 ## 하네스
-- `.claude/quality.json`은 아직 없다. Stage 0에서 첫 테스트를 만들 때 dev-harness README의 셸 명령으로 추가하고 이 줄을 지운다.
+- `.claude/quality.json`은 아직 없다. Stage 0에서 첫 테스트가 통과하면 Claude가 dev-harness README의 명령을 보여 주고 사용자가 `!`로 실행한다. Claude가 직접 만들지 않는다. 만든 뒤 이 절을 지우고 파일 지도에 `.claude/quality.json` 줄을 더한다.
