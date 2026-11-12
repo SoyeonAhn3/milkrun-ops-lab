@@ -8,7 +8,7 @@
 >
 > 개정일: 2026-11-11 (v2.2) — 데모 조건 확정: 차량 용량 120, 비용 단가(고정비 100·거리 1), 시간은 벤치마크 단위 그대로, AI 제공자 Anthropic Claude
 >
-> 개정일: 2026-11-12 (v2.3) — Stage 0 결과 반영: 차량 용량 120 확정, 노선당 최소 업체 3곳, 업체 가상 배치 주소(`sido`·`sigungu`)와 현황 트리, 시나리오의 노선·업체 ID를 고정 Baseline 기준으로 교체
+> 개정일: 2026-11-12 (v2.3) — Stage 0 결과 반영: 차량 용량 120 확정, 노선당 최소 업체 3곳, 업체 가상 배치 주소(`sido`·`sigungu`)와 현황 트리, 시나리오·예제·화면 그림의 노선·업체 ID를 고정 Baseline 기준으로 교체, `baseline_stops` 필드를 실제 파일 키에 맞춤
 >
 > 상태: **개발 착수용 설계안** (실제 배차 데이터·개선 실적이 아닌 공개 벤치마크 기반 시뮬레이션)
 
@@ -39,7 +39,7 @@
 
 ### 핵심 검증·표시 원칙
 
-1. **실행 가능한 최초 6개 노선**을 실제 검증 후 고정된 Seed 데이터로 저장한다. “R01은 저적재, R02는 Capa 위험” 등은 생성 목표이지 검증 전 확정 사실이 아니다.
+1. **실행 가능한 최초 6개 노선**을 실제 검증 후 고정된 Seed 데이터로 저장한다. 노선 역할은 검증 결과로만 정한다. Stage 0 검증 결과 R05가 저적재, R04가 Capa 위험이다(§2.2).
 2. **재배정 결과는 적재량·시간·운송 거리·FC 마감까지 검증**한 후에만 적용 가능한 결과로 표시한다.
 3. **노선 제거는 업체의 완전한 재배정이 선행**되어야 한다. 미배정 업체가 하나라도 남으면 완료 불가.
 4. **비교 조건에 맞춰 성과를 설명**한다. 동일 수요에서는 배차 개선에 따른 예상 절감을, 수요가 다르면 변경된 물량 조건에 맞춘 배차 조정의 예상 절감을 표시한다. 정교한 원인별 비용 분해는 MVP 필수가 아니다.
@@ -101,7 +101,7 @@ Capa 위험 노선 R04(적재율 100%)에서 업체 S15를 이웃 노선 R03으�
 R04의 S15 공급업체 물량을 +30%(40 → 52) 변경한다. 기존 배차가 가능한지 확인하고, 불가능하면 다른 노선 재배정안을 검토한다. Stage 0에서 한 번 실행한 결과 R04 총 집하량 132 > 용량 120으로 방문 순서와 무관하게 `INFEASIBLE`이다.
 
 **S4. 여러 개선안 비교**  
-‘R05 제거’, ‘R04 → R03 업체 이동’ 등 2~3개 계획을 별도로 저장하고 운송비/거리/적재율/변경된 업체 수를 비교한다.
+‘R05 제거’ 등 검증된 계획 2~3개를 별도로 저장하고 운송비/거리/적재율/변경된 업체 수를 비교한다. Stage 0 기준으로 검증이 보장된 사례는 R05 제거 하나이며, ‘R04 → R03 업체 이동’(S2)은 해를 찾지 못했다.
 
 ### 2.3 MVP 포함 / 제외
 
@@ -163,7 +163,7 @@ R04의 S15 공급업체 물량을 +30%(40 → 52) 변경한다. 기존 배차가
 | `suppliers` | supplier_id, x, y, base_demand, pickup_ready, pickup_due, service_duration, sido, sigungu | 공급업체/집하 조건. `sido`·`sigungu`는 **가상 배치 주소**로 실제 위치가 아니다. Baseline에서 한 노선의 업체는 같은 시군구이고 노선마다 시군구가 다르다 |
 | `vehicles` | vehicle_id, route_id, capacity, fixed_cost, cost_per_distance | 차량 6대 및 운송비 가정 |
 | `operation_config` | fc_x, fc_y, departure_time, fc_deadline, max_duration, distance_time_rule | 전체 운영 조건 |
-| `baseline_stops` | route_id, seq, supplier_id, planned_start, planned_end | 최초 6노선의 고정 계획 |
+| `baseline_stops` | route_id, seq, supplier_id, arrival, service_start, departure, load_after_pickup | 최초 6노선의 고정 계획. `scenario_stops`와 같은 이름을 쓰며 `data/demo/baseline_routes.json`의 `routes[].stops[]`에 저장 |
 | `scenarios` | scenario_id, parent_scenario_id, name, base_version, revision, constraints_version, cost_model_version, status, created_at, demand_overrides, route_changes | 사용자 변경안 및 입력 버전; 최초 복사 시 parent_scenario_id는 Baseline 참조 |
 | `scenario_stops` | result_id, scenario_id, input_revision, route_id, seq, supplier_id, arrival, service_start, departure, load_after_pickup | 특정 검증 결과에 속하는 변경 계획 상세 |
 | `simulation_results` | result_id, scenario_id, input_revision, status, solver_status, termination_reason, optimality_proven, vehicles_used, total_distance, total_cost_points, validation_summary | 입력 버전에 연결된 계산·독립 검증 결과; 해가 없으면 경로 기반 KPI는 미산출 |
@@ -302,7 +302,7 @@ BASELINE (읽기 전용)
 
 ### 6.1 원칙: 부분 최적화(Local Improvement)
 
-- 업체 F를 R02 → R03으로 옮기면 기본적으로 **R02와 R03만 경로·시간 재계산**한다.
+- 업체 S15를 R04 → R03으로 옮기면 기본적으로 **R04와 R03만 경로·시간 재계산**한다.
 - 다른 4개 노선의 공급업체 할당과 순서는 유지한다.
 - 여러 변경을 쌓은 경우 마지막으로 검증된 계획 이후의 전체 영향 노선을 재계산한다. 영향이 없는 노선의 결과 재사용은 입력·제약·비용 기준이 동일할 때만 허용하고, 최종 계획 전체의 제약은 별도로 검증한다.
 - 모든 노선을 강제로 재설계하는 전면 최적화 기능은 MVP 범위 밖이다.
@@ -315,14 +315,14 @@ BASELINE (읽기 전용)
 ```json
 {
   "scenario_id": "SC-001",
-  "input_revision": 2,
+  "input_revision": 4,
   "base_version": "baseline-v1",
-  "affected_routes": ["R02", "R03"],
+  "affected_routes": ["R05", "R06"],
   "assignments": {
-    "R02": ["S04", "S05", "S06"],
-    "R03": ["S09", "S11", "S07"]
+    "R05": [],
+    "R06": ["S20", "S24", "S25", "S23", "S22", "S21"]
   },
-  "demand_overrides": {"S07": 40},
+  "demand_overrides": {},
   "constraints_version": "demo-v1",
   "cost_model_version": "cost-v1"
 }
@@ -341,32 +341,32 @@ BASELINE (읽기 전용)
 {
   "scenario_id": "SC-001",
   "result_id": "RES-001",
-  "input_revision": 2,
+  "input_revision": 4,
   "status": "VALIDATED",
   "solver_status": "ROUTING_SUCCESS",
   "termination_reason": "SEARCH_COMPLETED",
   "optimality_proven": false,
-  "vehicles_used": 6,
-  "total_distance": 385.0,
-  "total_cost_points": 985.0,
+  "vehicles_used": 5,
+  "total_distance": 293.16,
+  "total_cost_points": 793.16,
   "unassigned_suppliers": [],
   "duplicate_suppliers": [],
   "constraint_violations": [],
   "routes": [
     {
-      "route_id": "R02",
-      "vehicle_id": "V02",
-      "supplier_ids": ["S04", "S05", "S06"],
-      "total_load": 72,
-      "utilization_pct": 60.0,
-      "return_time": 780,
-      "distance": 72.5
+      "route_id": "R06",
+      "vehicle_id": "V06",
+      "supplier_ids": ["S20", "S24", "S25", "S23", "S22", "S21"],
+      "total_load": 110,
+      "utilization_pct": 91.7,
+      "return_time": 1017.2,
+      "distance": 36.44
     }
   ]
 }
 ```
 
-> 위 JSON 값들은 **스키마 설명용 가상 숫자**이며 검증된 실제 개선 결과가 아니다.
+> 위 예는 Stage 0에 고정한 개선 성공 사례(S1: R05의 업체 3곳을 R06으로 옮기고 R05 운행 제외, `known_improvement.json`)의 실제 값이다(소수 둘째 자리 반올림). `input_revision`, `result_id`, `termination_reason`처럼 Stage 2에서 정할 필드 값은 형식 예시다.
 
 ### 6.3 비용 목적함수
 
@@ -455,16 +455,16 @@ MilkRun Ops Lab
 [KPI: 활성 노선 6] [공급업체 25] [전체 적재율] [예상비용]
 
 [노선별 적재율 막대 차트]     [운영 위험/개선 후보]
- R01 ██  저적재               R01: 낮은 적재율
- R02 █████████  Capa 위험      R02: 추가 물량 위험
- R03 ...                      ...
+ R04 ██████████  Capa 위험(100%)  R04: 추가 물량 위험
+ R05 ████  저적재(42%)            R05: 낮은 적재율
+ R01 ...                          ...
 
 [노선별 테이블: 공급업체 수/물량/거리/FC 마감 여유/상태]
                 [노선 상세 보기] [시뮬레이션 시작]
 ```
 
 **상호작용**
-- 노선 R01 클릭 → Route Management에서 R01 선택.
+- 노선 R04 클릭 → Route Management에서 R04 선택.
 - 알림 클릭 → 해당 노선 상세.
 - `시뮬레이션 시작` → 현재 Baseline 복사한 Draft 생성, 필요한 노선 선택.
 
@@ -475,11 +475,11 @@ MilkRun Ops Lab
 **목적:** 노선 내부 구성과 이동 대상 업체 확인.
 
 ```text
-[Route Management] [현재 운영 · Baseline] [노선 선택 R02 ▼] [이 노선 시뮬레이션]
+[Route Management] [현재 운영 · Baseline] [노선 선택 R04 ▼] [이 노선 시뮬레이션]
 [적재율] [집하량] [방문업체 수] [노선 거리] [FC 마감 여유]
 
 [좌표 평면 위 현재 경로]     [방문 순서 타임라인]
-                               FC → S04 → S07 → ... → FC
+                               FC → S13 → S17 → S18 → S19 → S15 → FC
 
 [공급업체 목록]
 업체 | 수요 | 픽업창 | 예상 도착 | 누적 적재 | 상태
@@ -499,15 +499,15 @@ MilkRun Ops Lab
 [Simulation Studio] [시나리오 이름] [Undo] [초기화] [저장]
 
 ┌─ 변경 작업 ────────┬─ 노선 편집 ─────────────┬─ 검증/성과 ──────────┐
-│ (●) 업체 재배정     │ R01 [S01][S02][S03]     │ Baseline vs Draft    │
-│ ( ) 노선 통합       │ R02 [S04][S05][S06]     │ 적재/시간 사전 검토    │
-│ ( ) 물량 변경       │ R03 ...                 │ [시뮬레이션 실행]     │
-│ 출발노선 [R02 ▼]    │ ...                     │ 검증 통과/실패 내역    │
-│ 업체     [S05 ▼]    │ R06 ...                 │ 차량 수/거리/비용     │
+│ (●) 업체 재배정     │ R01 [S05]...[S01]       │ Baseline vs Draft    │
+│ ( ) 노선 통합       │ ...                     │ 적재/시간 사전 검토    │
+│ ( ) 물량 변경       │ R03 [S10]...[S12]       │ [시뮬레이션 실행]     │
+│ 출발노선 [R04 ▼]    │ R04 [S13]...[S15]       │ 검증 통과/실패 내역    │
+│ 업체     [S15 ▼]    │ R05 ... / R06 ...       │ 차량 수/거리/비용     │
 │ 대상노선 [R03 ▼]    │                         │ 업체 이동 전후 비교    │
 │ [변경안 추가]       │ 미배정 업체: 0           │ [검증 후 저장]        │
 └───────────────────┴─────────────────────────┴───────────────────┘
-[변경 이력: S05 R02 → R03 / S07 수요 +20%] [되돌리기]
+[변경 이력: S15 R04 → R03 / S15 수요 +30%] [되돌리기]
 ```
 
 **기능/검증 순서**
@@ -537,10 +537,10 @@ MilkRun Ops Lab
 
 ```text
 [Scenario History]
-시나리오  | 변경 요약        | 차량 | 거리 | 비용 | 검증 상태
-Baseline | 최초 운영         | 6    | ...  | ...  | VALIDATED
-SC-001   | S05 R02→R03     | 6    | ...  | ...  | VALIDATED
-SC-002   | R01 제거         | 5    | ...  | ...  | VALIDATED
+시나리오  | 변경 요약                | 차량 | 거리   | 비용   | 검증 상태
+Baseline | 최초 운영                 | 6    | 317.05 | 917.05 | VALIDATED
+SC-001   | R05 제거(업체 3곳 → R06)  | 5    | 293.16 | 793.16 | VALIDATED
+SC-002   | (사용자가 만든 다른 검증안) | ...  | ...    | ...    | VALIDATED
 
 [SC-001 선택] vs [SC-002 선택]
 [비교 조건: 업체별 수요 / 운영 제약 / 비용 기준]
@@ -558,7 +558,7 @@ SC-002   | R01 제거         | 5    | ...  | ...  | VALIDATED
 
 **주요 질문 예시**
 - “6개 노선 중 저적재 노선은 어디야?”
-- “R02에서 다른 노선으로 이동을 검토할 만한 업체는?”
+- “R04에서 다른 노선으로 이동을 검토할 만한 업체는?”
 - “현재 시나리오는 차량 1대를 줄여도 실행 가능해?”
 - “SC-001과 Baseline의 비용 차이가 왜 발생했어?”
 
