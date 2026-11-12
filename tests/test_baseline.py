@@ -3,10 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from core.baseline_generator import angular_order, assign_addresses, search_capacity
+from core.baseline_generator import BaselineCandidate, angular_order, assign_addresses, find_improvement, search_capacity
 from core.constraint_validator import RoutePlan
 from core.data_loader import AddressCandidate, Supplier, load_address_candidates, load_rules, parse_solomon
 from core.reassignment import DeactivateRoute, MoveSupplier
+from core.route_optimizer import RouteSolver
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,6 +55,30 @@ def test_search_capacity_120_matches_exact_exploration():
     assert r.improvement.operations[-1] == DeactivateRoute("R05")
     assert r.improvement.cost_before - r.improvement.cost_after == pytest.approx(123.89, abs=0.01)
     assert r.improvement.replay.passed
+
+
+def raise_in_ortools(monkeypatch):
+    """OR-Tools 호출이 예외를 내는 상황. RouteSolver는 이를 ERROR 결과로 바꾼다."""
+    def boom(self, ids):
+        raise RuntimeError("ortools crashed")
+    monkeypatch.setattr(RouteSolver, "_run_ortools", boom)
+
+
+def test_search_capacity_raises_on_solver_error_instead_of_counting_no_solution(monkeypatch, make_rules):
+    raise_in_ortools(monkeypatch)
+    sup = {s.supplier_id: s for s in [at_angle("S01", 80), at_angle("S02", 90), at_angle("S03", 100)]}
+    with pytest.raises(RuntimeError, match="ortools crashed"):
+        search_capacity(sup, 100, make_rules())
+
+
+def test_find_improvement_raises_on_solver_error(monkeypatch, make_rules):
+    raise_in_ortools(monkeypatch)
+    sup = {s.supplier_id: s for s in [at_angle("S01", 80), at_angle("S02", 90), at_angle("S03", 100),
+                                      at_angle("S04", 110)]}
+    candidate = BaselineCandidate((2,), (RoutePlan("R01", "V01", ("S01", "S02")),
+                                         RoutePlan("R02", "V02", ("S03", "S04"))), 10_000)
+    with pytest.raises(RuntimeError, match="ortools crashed"):
+        find_improvement(candidate, RouteSolver(sup, 100, make_rules()))
 
 
 def test_assign_addresses_matches_bearing_and_is_distinct():

@@ -78,6 +78,8 @@ def find_improvement(candidate: BaselineCandidate, solver: RouteSolver) -> Impro
     def cost_of(ids: frozenset[str]) -> float | None:
         if ids not in merged_cost:
             result = solver.solve(ids)
+            if result.status == "ERROR":
+                raise RuntimeError(f"route solver error on {sorted(ids)}: {result.detail}")
             merged_cost[ids] = _route_cost_of(result.sequence, solver) if result.status == "FOUND" else None
         return merged_cost[ids]
 
@@ -124,6 +126,9 @@ def search_capacity(suppliers: Mapping[str, Supplier], capacity: int, rules: Ope
             if sum(suppliers[sid].base_demand for sid in ids[i:j]) > capacity:
                 continue
             result = solver.solve(ids[i:j])
+            if result.status == "ERROR":
+                # 모델 버그나 OR-Tools 예외는 "해 없음"으로 세지 않고 멈춘다
+                raise RuntimeError(f"route solver error on {ids[i:j]}: {result.detail}")
             if result.status != "FOUND":
                 arcs_no_solution += 1
                 continue
