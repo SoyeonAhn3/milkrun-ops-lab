@@ -819,9 +819,9 @@ milkrun-ops-lab/
 - **완료 조건:** `baseline_routes.json`과 `known_improvement.json` 고정, 양쪽 계획의 모든 필수 제약 통과 및 변경안의 예상 총비용 감소. 이 단계의 사례 확보/검증은 UI·AI 없이 수행한다.
 
 ### Stage 1 — 분석과 현황 화면
-- [ ] DuckDB 분석 테이블 구축
-- [ ] KPI SQL 및 Python 교차 검증
-- [ ] Baseline 전용 Overview/Route Management 구현 및 예상값 표시
+- [x] DuckDB 분석 테이블 구축
+- [x] KPI SQL 및 Python 교차 검증
+- [x] Baseline 전용 Overview/Route Management 구현 및 예상값 표시
 - **완료 조건:** 고정된 기준 운영의 6노선 현황과 업체 상세를 확인할 수 있고, 시나리오 선택 상태와 분리된 데이터 참조 규칙이 적용됨
 
 ### Stage 2 — 핵심 시뮬레이터
