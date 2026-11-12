@@ -37,6 +37,7 @@
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`를 차례로 적용하고 영향 노선만 다시 계산한 뒤 전체 검증(`apply_operations`). Stage 2 Draft가 이 위에 선다
 - `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
+- `ui/charts.py`: 노선 상세의 Plotly 그림. 경로도(`route_map`: 노선 자동 확대·축 1:1, 방문 순서 번호, 주변 다른 노선 업체 켜고 끄기)와 방문 순서 타임라인(`route_timeline`: 이동·대기·상차·상차 가능 시간 막대, 가상 시각 눈금과 마감선). 시안 색을 따른다
 - `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 결과 출력. 다시 돌려도 같은 파일이 나온다
 - `data/demo/suppliers.csv`: 업체 25곳(원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
 - `data/demo/vehicles.csv`: 차량 6대와 노선·용량·비용 기준. 생성 결과
@@ -49,5 +50,6 @@
 - `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율, SQL = Python = 고정 파일 교차 검증, 위반·경계 판정(손계산 폴더)
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 잘못된 이동 오류
+- `tests/test_charts.py`: 경로도 번호 = 방문 순서, 자동 확대 범위·축 비율, 다른 노선 업체 켜고 끄기, 타임라인 막대 = 저장된 방문 시각, 대기 없는 노선에 빈 대기 막대 없음
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
 - `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S3 불가능
