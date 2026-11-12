@@ -33,7 +33,7 @@
 - `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
 - `core/virtual_clock.py`: 시간 단위를 가상 시각 글자로(`to_clock`, `to_duration`, `to_exact_duration`, `to_clock_range`). 06:00 시작·1 시간 단위 = 30초, 분 단위 사사오입(0.5분 올림), 기준값은 초까지. 표시만 하고 계산·저장은 시간 단위
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
-- `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. Stage 1 DuckDB KPI도 여기에 더한다
+- `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`)
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`를 차례로 적용하고 영향 노선만 다시 계산한 뒤 전체 검증(`apply_operations`). Stage 2 Draft가 이 위에 선다
 - `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
@@ -46,7 +46,7 @@
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복
 - `tests/test_virtual_clock.py`: 사사오입, 시간 길이·기준값·범위 표기, 반올림이 순서를 뒤집지 않음, Baseline 6노선 복귀·마감 여유 표기
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09 통과·실패
-- `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율
+- `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율, SQL = Python = 고정 파일 교차 검증, 위반·경계 판정(손계산 폴더)
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 잘못된 이동 오류
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
