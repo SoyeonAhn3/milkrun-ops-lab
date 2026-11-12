@@ -34,6 +34,11 @@ def test_rules_fc_matches_raw_depot():
     assert rules.capacity_candidates == (110, 120, 130, 140, 150)
 
 
+def test_rules_have_virtual_clock_settings():
+    rules = load_rules(ROOT / "data/config/operational_rules.json")
+    assert (rules.display_clock_start, rules.display_seconds_per_time_unit) == ("06:00", 30)
+
+
 def test_suppliers_csv_round_trip_keeps_korean_addresses(tmp_path):
     s = Supplier("S01", 45, 68, 10, 912, 967, 90, sido="서울", sigungu="마포구")
     write_suppliers_csv([s], tmp_path / "suppliers.csv")

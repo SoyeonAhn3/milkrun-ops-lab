@@ -18,7 +18,7 @@
 - `docs/phases/`: Phase 완료 기록 `phase-<N>.md`. 기획서의 Stage N이 Phase N이다. 작성 시점 기록이며 현재 코드의 근거로 쓰지 않는다
 
 ## 파일 지도
-- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.3. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
+- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.4. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
 - `README.md`, `README_ko.md`: 프로젝트 소개(영어·한국어). 데이터 출처, 데모 조건, 실행 방법, Phase 상태 표, 한계. Phase가 끝나면 `readme-update`로 갱신한다
 - `docs/phases/phase-0.md`: Phase 0 완료 기록. 원본 출처·해시, 용량 비교표, 선택 Baseline, 개선 사례, S2·S3 결과, 가상 주소 대응, 남길 결정
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
@@ -28,9 +28,10 @@
 - `.gitignore`: Secrets(`.env`, `.streamlit/secrets.toml`), `.superpowers/`, Python 캐시 제외
 - `.gitattributes`: `data/raw/`를 줄바꿈 변환에서 뺀다. 이 저장소는 `core.autocrlf=true`라 없으면 원본 해시가 바뀐다
 - `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
-- `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·버전. 키 이름이 `OperationRules` 필드 이름이다
+- `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·가상 시각 표시 설정·버전. 키 이름이 `OperationRules` 필드 이름이다
 - `data/config/virtual_addresses.json`: FC 가상 위치(서울 영등포구)와 시군구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
 - `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
+- `core/virtual_clock.py`: 시간 단위를 가상 시각 글자로(`to_clock`, `to_duration`, `to_exact_duration`, `to_clock_range`). 06:00 시작·1 시간 단위 = 30초, 분 단위 사사오입(0.5분 올림), 기준값은 초까지. 표시만 하고 계산·저장은 시간 단위
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
 - `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. Stage 1 DuckDB KPI도 여기에 더한다
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
@@ -43,6 +44,7 @@
 - `data/demo/known_improvement.json`: 고정 개선 성공 사례(사용자 조작 순서, 전후 KPI, 최종 노선, 절감액, 양쪽 검증). 생성 결과
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복
+- `tests/test_virtual_clock.py`: 사사오입, 시간 길이·기준값·범위 표기, 반올림이 순서를 뒤집지 않음, Baseline 6노선 복귀·마감 여유 표기
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09 통과·실패
 - `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시

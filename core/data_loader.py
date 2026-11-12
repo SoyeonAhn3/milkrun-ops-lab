@@ -41,6 +41,8 @@ class OperationRules:
     underload_below_pct: float
     capacity_risk_from_pct: float
     deadline_slack_alert: float
+    display_clock_start: str
+    display_seconds_per_time_unit: float
     capacity_candidates: tuple[int, ...]
     preferred_capacity: int
     baseline_version: str

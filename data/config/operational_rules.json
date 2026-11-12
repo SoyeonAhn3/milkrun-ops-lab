@@ -12,6 +12,8 @@
   "underload_below_pct": 50,
   "capacity_risk_from_pct": 90,
   "deadline_slack_alert": 15,
+  "display_clock_start": "06:00",
+  "display_seconds_per_time_unit": 30,
   "capacity_candidates": [110, 120, 130, 140, 150],
   "preferred_capacity": 120,
   "baseline_version": "baseline-v1",
