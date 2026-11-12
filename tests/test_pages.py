@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -95,3 +96,48 @@ def test_icons_survive_html_sanitizer():
     html = "\n".join(h.value for h in run_page(ROUTE_PAGE, route="R05").html)
     assert "<svg" not in html
     assert html.count('src="data:image/svg+xml;base64,') >= 7   # Baseline 자물쇠, 저적재, 제약 4개, 메뉴 2개
+
+
+ROWS = ["R01 서울 마포구 정상 58.3% · 70 5 42.42 142.42 14:33 1시간 45분",
+        "R02 경기 고양시 정상 66.7% · 80 5 46.39 146.39 12:11 4시간 7분",
+        "R03 경기 파주시 정상 66.7% · 80 4 84.05 184.05 12:34 3시간 44분",
+        "R04 서울 강서구 Capa 위험 100.0% · 120 5 83.86 183.86 10:27 5시간 51분",
+        "R05 경기 김포시 저적재 41.7% · 50 3 28.20 128.20 14:29 1시간 49분",
+        "R06 인천 계양구 정상 50.0% · 60 3 32.13 132.13 08:31 7시간 47분"]
+
+
+def plain(html):
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
+def test_app_opens_overview_first():
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.run()
+    assert not at.exception and "운영 현황" in page_text(at)
+    assert not at.selectbox                                  # 시나리오 선택기 없음
+
+
+def test_overview_cards_risks_and_notes():
+    at = run_page("pages/overview.py")
+    text = page_text(at)
+    for phrase in (NOTICE, "현재 운영 · Baseline", "운행 노선 · 차량", "차량 1대당 노선 1개", "누락 0 · 중복 0",
+                   "63.9%", "집하 460 / 용량 720", "317.05", "917.05", "비용 지수 · 고정비 600 + 거리비 317.05",
+                   "적재 120 / 용량 120. 추가 물량 여유가 없습니다. 용량 초과(제약 위반)는 아닙니다.",
+                   "적재 50 / 용량 120. 다른 노선과 통합을 검토할 만합니다.",
+                   "FC 마감 임박", "여유 7분 30초 이하", "가장 작은 여유는 R01의 1시간 45분입니다.",
+                   "적재율 막대 기준: 저적재 50% 미만 · Capa 위험 90% 이상 · (예상) = 모델 계산값 · 시각은 가상 시각",
+                   "R06의 50.0%는 저적재 기준(50% 미만)에 들지 않아 정상입니다."):
+        assert phrase in text, phrase
+    assert [(b.label, b.disabled) for b in at.button] == [("시뮬레이션 시작 · Phase 2", True)]
+
+
+def test_overview_route_rows_in_order():
+    texts = [plain(h.value) for h in run_page("pages/overview.py").html]
+    positions = [next(i for i, t in enumerate(texts) if row in t) for row in ROWS]
+    assert positions == sorted(positions)
+
+
+def test_overview_links_open_each_route():
+    links = [(p.label, p.proto.page, p.proto.query_string) for p in run_page("pages/overview.py").get("page_link")]
+    assert links == [("노선 상세 보기 →", "route_management", "route=R04"),
+                     ("노선 상세 보기 →", "route_management", "route=R05")] +                     [("상세 보기", "route_management", f"route=R0{i}") for i in range(1, 7)]
