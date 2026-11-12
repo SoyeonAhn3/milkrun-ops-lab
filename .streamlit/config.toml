@@ -1,0 +1,4 @@
+[theme]
+base = "light"
+primaryColor = "#256abf"
+font = "Noto Sans KR:https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap, sans-serif"

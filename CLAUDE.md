@@ -7,7 +7,7 @@
 - `plan/`: 기획서. 현재 기획은 `milkrun_ops_lab_mvp_plan_v2.md` 하나다
 - `core/`: 데이터 로딩, Baseline, KPI, 시나리오, 재배정, 경로 계산, 제약 검증, 비교. Streamlit 없이 실행·테스트할 수 있게 둔다
 - `pages/`: Streamlit 화면 4개. 계산은 `core/`를 부르고 여기에 두지 않는다. 진입점 `app.py`는 루트에 둔다
-- `ui/`: 여러 화면이 함께 쓰는 AI 패널과 차트
+- `ui/`: 여러 화면이 함께 쓰는 Baseline 데이터 캐시, 공통 화면 요소, 차트, (Phase 3) AI 패널
 - `ai/`: AI Analyst, 도구, 프롬프트. 숫자는 도구가 돌려준 `core/` 계산 결과만 쓴다
 - `data/raw/`: 내려받은 원본 데이터. 고치지 않는다
 - `data/demo/`: 원본에서 가공한 데모 데이터, 고정한 Baseline과 개선 성공 사례
@@ -37,6 +37,11 @@
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`를 차례로 적용하고 영향 노선만 다시 계산한 뒤 전체 검증(`apply_operations`). Stage 2 Draft가 이 위에 선다
 - `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
+- `app.py`: Streamlit 진입점. `st.navigation` 메뉴만 만들고 고른 화면을 실행한다. 실행은 저장소 루트에서 `streamlit run app.py`
+- `.streamlit/config.toml`: 테마(밝은 바탕, 강조색 `#256abf`, 글꼴 Noto Sans KR)
+- `ui/baseline_data.py`: `load_baseline()` — `st.cache_data`로 캐시한 `BaselineReport`. 시나리오 인자 없는 유일한 Baseline 입구이고 호출마다 복사본을 준다
+- `ui/components.py`: 두 화면 공통 요소. 안내 문구 `NOTICE`, 상태 이름(`route_statuses`)과 배지, 제목+Baseline 배지, KPI 카드, 칸 제목, 공통 사이드바(`sidebar`, 각 화면이 부름). 아이콘은 SVG 데이터 이미지(`svg_icon`, `st.html`이 `<svg>`를 지우기 때문)
+- `pages/route_management.py`: 노선 상세. 지역·노선 드롭다운(세션 키 `baseline_region`·`baseline_route`, 주소창 `route`), KPI 5개, 경로도, 제약 검토, 타임라인, 업체 목록. 계산하지 않는다
 - `ui/charts.py`: 노선 상세의 Plotly 그림. 경로도(`route_map`: 노선 자동 확대·축 1:1, 방문 순서 번호, 주변 다른 노선 업체 켜고 끄기)와 방문 순서 타임라인(`route_timeline`: 이동·대기·상차·상차 가능 시간 막대, 가상 시각 눈금과 마감선). 시안 색을 따른다
 - `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 결과 출력. 다시 돌려도 같은 파일이 나온다
 - `data/demo/suppliers.csv`: 업체 25곳(원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
@@ -51,5 +56,6 @@
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 잘못된 이동 오류
 - `tests/test_charts.py`: 경로도 번호 = 방문 순서, 자동 확대 범위·축 비율, 다른 노선 업체 켜고 끄기, 타임라인 막대 = 저장된 방문 시각, 대기 없는 노선에 빈 대기 막대 없음
+- `tests/test_pages.py`: AppTest 화면 테스트. Baseline 캐시 복사본, 노선 상세 기본 R01·지역 전환·잘못된 주소창 값·6노선 렌더·R05 업체 표와 문구, 아이콘이 HTML 필터를 통과
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
 - `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S3 불가능
