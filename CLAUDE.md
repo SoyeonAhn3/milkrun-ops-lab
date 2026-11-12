@@ -34,6 +34,11 @@
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`를 차례로 적용하고 영향 노선만 다시 계산한 뒤 전체 검증(`apply_operations`). Stage 2 Draft가 이 위에 선다
 - `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
+- `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 결과 출력. 다시 돌려도 같은 파일이 나온다
+- `data/demo/suppliers.csv`: 업체 25곳(원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
+- `data/demo/vehicles.csv`: 차량 6대와 노선·용량·비용 기준. 생성 결과
+- `data/demo/baseline_routes.json`: 고정 Baseline 6노선(방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
+- `data/demo/known_improvement.json`: 고정 개선 성공 사례(사용자 조작 순서, 전후 KPI, 최종 노선, 절감액, 양쪽 검증). 생성 결과
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09 통과·실패
@@ -41,3 +46,4 @@
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 잘못된 이동 오류
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일
+- `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S3 불가능

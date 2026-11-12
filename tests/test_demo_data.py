@@ -1,0 +1,188 @@
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+from core.analytics import load_band, overall_utilization_pct, plan_cost, route_cost, utilization_pct
+from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
+from core.constraint_validator import RoutePlan, reconstruct_route, validate_plan
+from core.data_loader import load_address_candidates, load_rules, load_suppliers_csv, parse_solomon
+from core.reassignment import DeactivateRoute, MoveSupplier, apply_operations
+from core.route_optimizer import RouteSolver
+from scripts.build_demo_data import (CapacityNotFound, addressed_suppliers, choose_capacity, describe_scenarios,
+                                     write_demo_files)
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO = ROOT / "data/demo"
+RULES = load_rules(ROOT / "data/config/operational_rules.json")
+
+
+def load_json(name, folder=DEMO):
+    return json.loads((folder / name).read_text(encoding="utf-8"))
+
+
+def csv_rows(path):
+    with path.open(encoding="utf-8", newline="") as f:
+        return list(csv.reader(f))
+
+
+def plans(route_objects):
+    return [RoutePlan(r["route_id"], r["vehicle_id"], tuple(s["supplier_id"] for s in r["stops"]), r["active"])
+            for r in route_objects]
+
+
+def operation(obj):
+    if obj["type"] == "move_supplier":
+        return MoveSupplier(obj["supplier_id"], obj["from_route"], obj["to_route"])
+    assert obj["type"] == "deactivate_route"
+    return DeactivateRoute(obj["route_id"])
+
+
+@pytest.fixture(scope="module")
+def baseline():
+    return load_json("baseline_routes.json")
+
+
+@pytest.fixture(scope="module")
+def improvement():
+    return load_json("known_improvement.json")
+
+
+@pytest.fixture(scope="module")
+def suppliers():
+    return load_suppliers_csv(DEMO / "suppliers.csv")
+
+
+@pytest.fixture(scope="module")
+def regenerated(baseline):
+    """고정 파일의 용량으로 원본에서 다시 탐색한 결과와 주소를 붙인 업체."""
+    _, raw = parse_solomon(ROOT / "data/raw/c101.txt")
+    raw = {s.supplier_id: s for s in raw}
+    result = search_capacity(raw, baseline["capacity"], RULES)
+    addresses = assign_addresses(result.baseline.routes, dict(angular_order(raw, RULES)),
+                                 load_address_candidates(ROOT / "data/config/virtual_addresses.json"))
+    return result, addressed_suppliers(raw, result.baseline.routes, addresses)
+
+
+def fake_search(capacity, passing, no_solution=0):
+    found = object() if passing else None
+    return CapacitySearch(capacity, 10, no_solution, 1, int(passing), found, found)
+
+
+def test_choose_capacity_prefers_preferred_then_nearest_then_raises():
+    assert choose_capacity([fake_search(110, True), fake_search(120, True), fake_search(130, True)], 120).capacity == 120
+    assert choose_capacity([fake_search(110, True), fake_search(120, False), fake_search(130, True)], 120).capacity == 110
+    assert choose_capacity([fake_search(110, False), fake_search(120, False), fake_search(140, True)], 120).capacity == 140
+    with pytest.raises(CapacityNotFound, match="미확정"):
+        choose_capacity([fake_search(110, False, no_solution=2), fake_search(120, False)], 120)
+    with pytest.raises(CapacityNotFound, match="없음"):
+        choose_capacity([fake_search(110, False), fake_search(120, False)], 120)
+
+
+def test_baseline_has_six_active_routes_with_at_least_three_suppliers(baseline):
+    routes = baseline["routes"]
+    assert [r["route_id"] for r in routes] == ["R01", "R02", "R03", "R04", "R05", "R06"]
+    assert all(r["active"] and len(r["stops"]) >= 3 for r in routes)
+
+
+def test_every_supplier_assigned_exactly_once_and_all_constraints_pass(baseline, suppliers):
+    ids = [s["supplier_id"] for r in baseline["routes"] for s in r["stops"]]
+    assert sorted(ids) == [f"S{i:02d}" for i in range(1, 26)]
+    check = validate_plan(plans(baseline["routes"]), suppliers, baseline["capacity"], RULES)
+    assert check.passed, check.violations
+    assert baseline["validation"] == {"passed": True, "violations": []}
+
+
+def test_routes_are_contiguous_angular_sectors(baseline, suppliers):
+    line = [sid for sid, _ in angular_order(suppliers, RULES)]
+    start = 0
+    for r in baseline["routes"]:
+        members = {s["supplier_id"] for s in r["stops"]}
+        assert set(line[start:start + len(members)]) == members, r["route_id"]
+        start += len(members)
+    assert start == len(line)
+
+
+def test_bands_include_underloaded_normal_and_capacity_risk(baseline):
+    assert {r["load_band"] for r in baseline["routes"]} == {"UNDERLOADED", "NORMAL", "CAPACITY_RISK"}
+
+
+def test_stored_numbers_match_recomputation(baseline, suppliers):
+    capacity = baseline["capacity"]
+    schedules = []
+    for r in baseline["routes"]:
+        s = reconstruct_route(r["route_id"], [st["supplier_id"] for st in r["stops"]], suppliers, RULES)
+        schedules.append(s)
+        assert [(st["seq"], st["arrival"], st["service_start"], st["departure"], st["load_after_pickup"])
+                for st in r["stops"]] == [
+            (k, pytest.approx(t.arrival, abs=1e-3), pytest.approx(t.service_start, abs=1e-3),
+             pytest.approx(t.departure, abs=1e-3), t.load_after_pickup) for k, t in enumerate(s.stops, start=1)]
+        util = utilization_pct(s.total_load, capacity)
+        assert r["total_load"] == s.total_load
+        assert r["utilization_pct"] == pytest.approx(util, abs=1e-3)
+        assert r["load_band"] == load_band(util, RULES)
+        assert r["distance"] == pytest.approx(s.distance, abs=1e-3)
+        assert r["return_time"] == pytest.approx(s.return_time, abs=1e-3)
+        assert r["route_cost"] == pytest.approx(route_cost(s, RULES), abs=1e-3)
+    assert baseline["vehicles_used"] == 6
+    assert baseline["total_distance"] == pytest.approx(sum(s.distance for s in schedules), abs=1e-3)
+    assert baseline["total_cost_points"] == pytest.approx(plan_cost(schedules, RULES), abs=1e-3)
+    assert baseline["overall_utilization_pct"] == pytest.approx(overall_utilization_pct(schedules, capacity), abs=1e-3)
+    assert (baseline["baseline_version"], baseline["constraints_version"], baseline["cost_model_version"]) \
+        == (RULES.baseline_version, RULES.constraints_version, RULES.cost_model_version)
+
+
+def test_addresses_same_within_route_and_distinct_across_routes(baseline, suppliers):
+    route_addresses = []
+    for r in baseline["routes"]:
+        addresses = {(suppliers[s["supplier_id"]].sido, suppliers[s["supplier_id"]].sigungu) for s in r["stops"]}
+        assert len(addresses) == 1, r["route_id"]
+        route_addresses.append(addresses.pop())
+    assert all(sido and sigungu for sido, sigungu in route_addresses)
+    assert len({sigungu for _, sigungu in route_addresses}) == 6
+
+
+def test_vehicles_csv_matches_capacity_and_cost_model(baseline):
+    header, *rows = csv_rows(DEMO / "vehicles.csv")
+    assert header == ["vehicle_id", "route_id", "capacity", "fixed_cost", "cost_per_distance"]
+    assert [(v, r) for v, r, *_ in rows] == [(r["vehicle_id"], r["route_id"]) for r in baseline["routes"]]
+    assert all(int(row[2]) == baseline["capacity"] and float(row[3]) == RULES.fixed_cost
+               and float(row[4]) == RULES.cost_per_distance for row in rows)
+
+
+def test_known_improvement_replays_to_stored_result(baseline, improvement, suppliers):
+    capacity = improvement["capacity"]
+    assert capacity == baseline["capacity"]
+    assert improvement["comparison"] == {"same_supplier_demand": True, "same_constraints": True, "same_cost_model": True}
+    replay = apply_operations(plans(baseline["routes"]), [operation(o) for o in improvement["operations"]],
+                              RouteSolver(suppliers, capacity, RULES))
+    assert replay.passed
+    assert list(replay.routes) == plans(improvement["after_routes"])
+    after = list(replay.check.schedules.values())
+    assert improvement["after_kpi"] == {
+        "vehicles_used": 5,
+        "total_distance": pytest.approx(sum(s.distance for s in after), abs=1e-3),
+        "total_cost_points": pytest.approx(plan_cost(after, RULES), abs=1e-3),
+        "overall_utilization_pct": pytest.approx(overall_utilization_pct(after, capacity), abs=1e-3)}
+    before_cost = improvement["before_kpi"]["total_cost_points"]
+    assert before_cost == pytest.approx(baseline["total_cost_points"], abs=1e-3)
+    assert improvement["after_kpi"]["total_cost_points"] < before_cost
+    assert improvement["saving_points"] == pytest.approx(before_cost - plan_cost(after, RULES), abs=1e-3)
+    assert improvement["validation"] == {"before_passed": True, "after_passed": True, "after_violations": []}
+
+
+def test_regenerating_gives_identical_content(tmp_path, regenerated):
+    result, addressed = regenerated
+    write_demo_files(result, addressed, RULES, tmp_path)
+    for name in ("baseline_routes.json", "known_improvement.json"):
+        assert load_json(name, tmp_path) == load_json(name), name
+    for name in ("suppliers.csv", "vehicles.csv"):
+        assert csv_rows(tmp_path / name) == csv_rows(DEMO / name), name
+
+
+def test_s3_on_capacity_risk_route_is_infeasible(regenerated):
+    result, addressed = regenerated
+    lines = describe_scenarios(result, addressed, RULES)
+    assert [line[:2] for line in lines] == ["S2", "S3"]
+    assert "INFEASIBLE" in lines[1]

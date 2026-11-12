@@ -1,0 +1,7 @@
+vehicle_id,route_id,capacity,fixed_cost,cost_per_distance
+V01,R01,120,100,1
+V02,R02,120,100,1
+V03,R03,120,100,1
+V04,R04,120,100,1
+V05,R05,120,100,1
+V06,R06,120,100,1
