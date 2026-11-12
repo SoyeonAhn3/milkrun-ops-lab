@@ -29,6 +29,8 @@
 - `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·버전. 키 이름이 `OperationRules` 필드 이름이다
 - `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
+- `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. Stage 1 DuckDB KPI도 여기에 더한다
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09 통과·실패
+- `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율
