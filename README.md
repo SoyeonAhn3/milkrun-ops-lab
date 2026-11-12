@@ -9,7 +9,7 @@ Milk-run planners need to know whether moving a supplier or dropping an underuse
 
 This is a portfolio/demo project. All data is a public benchmark with stated demo conditions, not real dispatch data, and all costs are expected values from a cost index.
 
-Current state: Phase 0 (data and operating rules) is done. There is no UI yet; everything runs as scripts and tests.
+Current state: Phase 1 (analytics and current-state screens) is done. Two Streamlit screens (Overview, Route Management) show the baseline; their numbers come from DuckDB SQL and are cross-checked by tests against the Python calculation and the fixed files. There is no simulation screen yet.
 
 ## Table of Contents
 - [How It Works](#how-it-works)
@@ -32,6 +32,8 @@ data/raw/c101.txt (first 25 customers → suppliers S01–S25)
   ↓ try every way to cut the line into 6 sectors → keep plans with underloaded, normal and capacity-risk routes
   ↓ for each, remove one underloaded route and reassign its suppliers → keep the largest verified saving
   ↓ write data/demo/ (baseline_routes.json, known_improvement.json, suppliers.csv, vehicles.csv)
+  ↓ load the fixed files into in-memory DuckDB tables and compute route, stop and plan KPIs with SQL
+  ↓ Streamlit screens: Overview (KPIs, routes to check first, route table) and Route Management (route map, constraint review, timeline, supplier table), times shown on a virtual clock (06:00–16:18)
 ```
 
 ## Data and Demo Conditions
@@ -56,8 +58,11 @@ Fixed result at capacity 120: 6 routes, expected total cost 917.05. Moving the t
 | Python 3.12 | All calculation code and scripts | Versions in `requirements.txt` are pinned for 3.12 |
 | Google OR-Tools | Visit order of a single route under time windows | Handles time-window routing; results are re-validated by own code |
 | pytest | Hand-calculated examples, fixed-file checks, regeneration checks | Keeps the risk-area calculations (load, time, cost) under test |
+| DuckDB · pandas | Load the fixed files as in-memory tables and compute the screen KPIs in SQL | The same SQL can run on Phase 2 draft visits; cross-checked against Python |
+| Streamlit | Overview and Route Management screens, screen tests (`AppTest`) | Calculation stays in `core/`; pages only draw |
+| Plotly | Route map (coordinate plane) and visit timeline | Zoom/pan and hover details |
 
-`requirements.txt` also pins Streamlit, DuckDB, pandas, Plotly and anthropic for later phases; they are not used yet.
+`requirements.txt` also pins anthropic for Phase 3; it is not used yet.
 
 ## Quick Start
 
@@ -76,22 +81,32 @@ Rebuild the demo data from the raw file (run from the repository root; about one
 
 It prints the capacity comparison table, the chosen capacity, the S2/S3 scenario results and the route addresses, and rewrites `data/demo/`. Running it again produces the same files.
 
+Run the screens (from the repository root). The first screen is Overview:
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m streamlit run app.py
+```
+
 ## Tests
 
 ```bat
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pytest
 ```
 
-49 tests: raw-file hash, hand-calculated constraint examples (V01–V09), load-band boundaries, solver rounding safety, operation replay, the capacity-120 search against a precomputed exact search, and checks that the fixed files match recomputation and regeneration.
+81 tests: raw-file hash, hand-calculated constraint examples (V01–V09), load-band boundaries, solver rounding safety, operation replay, the capacity-120 search against a precomputed exact search, checks that the fixed files match recomputation and regeneration, DuckDB SQL KPIs = Python = fixed files, virtual-clock rounding, chart values, and screen text, route selection and links (`AppTest`).
 
 ## Project Structure
 
 ```text
 milkrun-ops-lab/
+├── app.py                     # Streamlit entry point (menu)
+├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management)
+├── ui/                        # baseline cache, shared screen parts, Plotly charts
 ├── core/                      # calculation, no UI
 │   ├── data_loader.py         # raw benchmark, rules, supplier CSV
 │   ├── constraint_validator.py# independent time/load reconstruction, V01–V09
-│   ├── analytics.py           # utilization bands, cost-v1
+│   ├── analytics.py           # utilization bands, cost-v1, DuckDB tables and KPI SQL
+│   ├── virtual_clock.py       # time units → virtual clock text
 │   ├── route_optimizer.py     # OR-Tools single-route solver
 │   ├── reassignment.py        # replay supplier moves / route deactivation
 │   └── baseline_generator.py  # sector baseline search, improvement search, addresses
@@ -102,15 +117,17 @@ milkrun-ops-lab/
 │   └── demo/                  # fixed baseline and improvement case (generated)
 ├── tests/                     # pytest
 ├── plan/                      # MVP plan
-└── docs/phases/               # phase completion records
+├── docs/phases/               # phase completion records
+└── .streamlit/config.toml     # screen theme
 ```
 
 ## Documents
 
 | Document | Content |
 |----------|---------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.3: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.4: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
 | `docs/phases/phase-0.md` | Phase 0 record: capacity comparison, selected baseline, improvement case, S2/S3 results, decisions |
+| `docs/phases/phase-1.md` | Phase 1 record: DuckDB tables, SQL KPIs and cross-checks, virtual clock rule, screen layout, decisions |
 
 ## Current Status
 
@@ -118,7 +135,7 @@ milkrun-ops-lab/
 | Phase | Status | Deliverable |
 |-------|--------|-------------|
 | Phase 0 — Data and operating rules | ✅ Done | Fixed 6-route baseline and verified 6 → 5 consolidation (−13.5% expected cost), reproducible by script and tests |
-| Phase 1 — Analytics and current-state screens | 📋 Planned | DuckDB KPIs, Overview and Route Management screens for the baseline |
+| Phase 1 — Analytics and current-state screens | ✅ Done | DuckDB KPIs, Overview and Route Management screens for the baseline |
 | Phase 2 — Core simulator | 📋 Planned | Draft/Undo, supplier moves and demand changes, route recalculation, validation and before/after comparison |
 | Phase 3 — Comparison and AI | 📋 Planned | Scenario history with saved copies and export, AI Analyst panel with guardrails |
 | Phase 4 — Demo deployment | 📋 Planned | Streamlit Community Cloud demo with secrets and request limits |
@@ -126,7 +143,7 @@ milkrun-ops-lab/
 
 ## Limitations
 
-- No UI or AI yet; results are visible through the build script output and the files in `data/demo/`
+- The screens only show the fixed baseline; there is no supplier-move or consolidation simulation screen and no AI yet
 - Benchmark data with demo conditions (capacity 120), not real dispatch data; distances and times are benchmark units
 - Addresses are virtual placements chosen by direction; the district bearings are approximations
 - OR-Tools runs a local search (greedy descent), so a route result is not proven optimal, and "no solution found" does not prove infeasibility

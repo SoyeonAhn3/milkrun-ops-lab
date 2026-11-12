@@ -9,7 +9,7 @@
 
 포트폴리오·데모 프로젝트다. 데이터는 데모 조건을 명시한 공개 벤치마크이며 실제 배차 데이터가 아니고, 비용은 모두 비용 지수로 계산한 예상값이다.
 
-현재 상태: Phase 0(데이터·운영 규칙)이 끝났다. 화면은 아직 없고 모든 것이 스크립트와 테스트로 실행된다.
+현재 상태: Phase 1(분석과 현황 화면)까지 끝났다. 기준 운영을 보는 Streamlit 화면 2개(운영 현황, 노선 상세)가 있고, 화면 숫자는 DuckDB SQL로 계산해 Python 계산·고정 파일과 테스트로 교차 검증한다. 시뮬레이션 화면은 아직 없다.
 
 ## 목차
 - [동작 흐름](#동작-흐름)
@@ -32,6 +32,8 @@ data/raw/c101.txt (앞 25개 고객 → 업체 S01~S25)
   ↓ 한 줄을 부채꼴 6조각으로 자르는 모든 경우 시험 → 저적재·정상·Capa 위험 노선이 섞인 계획만 남김
   ↓ 각 계획에서 저적재 노선 하나를 없애고 업체를 재배정 → 검증된 최대 절감 사례 선택
   ↓ data/demo/에 저장(baseline_routes.json, known_improvement.json, suppliers.csv, vehicles.csv)
+  ↓ 고정 파일을 DuckDB 메모리 테이블로 올려 노선별·방문별·전체 KPI를 SQL로 계산
+  ↓ Streamlit 화면: 운영 현황(KPI·먼저 볼 노선·노선별 표), 노선 상세(경로도·제약 검토·타임라인·업체 목록), 시각은 가상 시각(06:00~16:18)
 ```
 
 ## 데이터와 데모 조건
@@ -56,8 +58,11 @@ data/raw/c101.txt (앞 25개 고객 → 업체 S01~S25)
 | Python 3.12 | 모든 계산 코드와 스크립트 | `requirements.txt`의 버전을 3.12 기준으로 고정 |
 | Google OR-Tools | 시간창을 지키는 노선 하나의 방문 순서 계산 | 시간창 경로 문제를 다루고, 결과는 자체 코드로 다시 검증 |
 | pytest | 손계산 예제, 고정 파일 검사, 재생성 검사 | 위험 영역 계산(적재·시간·비용)을 테스트로 묶어 둠 |
+| DuckDB · pandas | 고정 파일을 메모리 테이블로 올려 화면 KPI를 SQL로 계산 | 같은 SQL을 Phase 2 Draft 방문 기록에도 쓸 수 있고, Python 계산과 교차 검증 |
+| Streamlit | 운영 현황·노선 상세 화면, 화면 테스트(`AppTest`) | 계산은 `core/`에 두고 화면은 그리기만 함 |
+| Plotly | 경로도(좌표 평면)와 방문 순서 타임라인 | 확대·이동과 마우스 올림 정보 |
 
-`requirements.txt`에는 다음 Phase에서 쓸 Streamlit, DuckDB, pandas, Plotly, anthropic도 고정돼 있지만 아직 쓰지 않는다.
+`requirements.txt`에는 Phase 3에서 쓸 anthropic도 고정돼 있지만 아직 쓰지 않는다.
 
 ## 빠른 시작
 
@@ -76,22 +81,32 @@ python -m venv %USERPROFILE%\.venvs\milkrun-ops-lab
 
 용량 비교표, 선택 용량, S2·S3 시나리오 결과, 노선별 주소를 출력하고 `data/demo/`를 다시 쓴다. 다시 실행해도 같은 파일이 나온다.
 
+화면을 띄운다(저장소 루트에서 실행). 첫 화면은 운영 현황이다:
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m streamlit run app.py
+```
+
 ## 테스트
 
 ```bat
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pytest
 ```
 
-테스트 49개: 원본 해시, 손계산 제약 예제(V01~V09), 적재율 구간 경계, 솔버 정수화 안전성, 조작 재생, 용량 120 탐색과 사전 정확 탐색의 일치, 고정 파일과 재계산·재생성 결과의 일치.
+테스트 81개: 원본 해시, 손계산 제약 예제(V01~V09), 적재율 구간 경계, 솔버 정수화 안전성, 조작 재생, 용량 120 탐색과 사전 정확 탐색의 일치, 고정 파일과 재계산·재생성 결과의 일치, DuckDB SQL KPI = Python 계산 = 고정 파일, 가상 시각 반올림, 차트 값, 화면(`AppTest`) 문구·노선 선택·링크.
 
 ## 프로젝트 구조
 
 ```text
 milkrun-ops-lab/
+├── app.py                     # Streamlit 진입점(메뉴)
+├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세)
+├── ui/                        # Baseline 캐시, 공통 화면 요소, Plotly 차트
 ├── core/                      # 계산 코드, 화면 없음
 │   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 업체 CSV
 │   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09
-│   ├── analytics.py           # 적재율 구간, cost-v1
+│   ├── analytics.py           # 적재율 구간, cost-v1, DuckDB 테이블과 KPI SQL
+│   ├── virtual_clock.py       # 시간 단위 → 가상 시각 표기
 │   ├── route_optimizer.py     # OR-Tools 단일 노선 계산
 │   ├── reassignment.py        # 업체 이동·노선 운행 제외 재생
 │   └── baseline_generator.py  # 부채꼴 Baseline 탐색, 개선 사례 탐색, 주소
@@ -102,15 +117,17 @@ milkrun-ops-lab/
 │   └── demo/                  # 고정 Baseline과 개선 사례(생성 결과)
 ├── tests/                     # pytest
 ├── plan/                      # MVP 기획서
-└── docs/phases/               # Phase 완료 기록
+├── docs/phases/               # Phase 완료 기록
+└── .streamlit/config.toml     # 화면 테마
 ```
 
 ## 문서
 
 | 문서 | 내용 |
 |------|------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.3: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.4: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
 | `docs/phases/phase-0.md` | Phase 0 기록: 용량 비교, 선택 Baseline, 개선 사례, S2·S3 결과, 결정 사항 |
+| `docs/phases/phase-1.md` | Phase 1 기록: DuckDB 테이블·SQL KPI와 교차 검증, 가상 시각 규칙, 화면 구성, 결정 사항 |
 
 ## 현재 상태
 
@@ -118,7 +135,7 @@ milkrun-ops-lab/
 | Phase | Status | Deliverable |
 |-------|--------|-------------|
 | Phase 0 — 데이터·운영 규칙 확정 | ✅ 완료 | 고정 6노선 Baseline과 검증된 6 → 5 통합 사례(예상 비용 −13.5%), 스크립트·테스트로 재현 |
-| Phase 1 — 분석과 현황 화면 | 📋 예정 | DuckDB KPI, Baseline 전용 Overview·Route Management 화면 |
+| Phase 1 — 분석과 현황 화면 | ✅ 완료 | DuckDB KPI, Baseline 전용 Overview·Route Management 화면 |
 | Phase 2 — 핵심 시뮬레이터 | 📋 예정 | Draft/Undo, 업체 이동·물량 변경, 노선 재계산·검증, Before/After 비교 |
 | Phase 3 — 비교 및 AI | 📋 예정 | 저장 복사본·내보내기가 있는 Scenario History, 가드레일을 갖춘 AI Analyst 패널 |
 | Phase 4 — 데모 배포 | 📋 예정 | Secrets·요청 제한을 갖춘 Streamlit Community Cloud 데모 |
@@ -126,7 +143,7 @@ milkrun-ops-lab/
 
 ## 한계점
 
-- 화면과 AI가 아직 없다. 결과는 생성 스크립트 출력과 `data/demo/` 파일로 확인한다
+- 화면은 고정 기준 운영(Baseline)을 보여 주기만 한다. 업체 이동·노선 통합 시뮬레이션 화면과 AI는 아직 없다
 - 데모 조건(용량 120)을 적용한 벤치마크 데이터이며 실제 배차 데이터가 아니다. 거리·시간은 벤치마크 단위다
 - 주소는 방향으로 고른 가상 배치이고, 시군구 방위각은 근사값이다
 - OR-Tools는 지역 탐색(greedy descent)으로 돌기 때문에 노선 결과의 최적성은 입증되지 않고, "해 없음"도 불가능의 입증이 아니다
