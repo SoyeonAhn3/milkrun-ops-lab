@@ -2,6 +2,9 @@
 .env
 .streamlit/secrets.toml
 
+# Stage design docs and implementation plans (deleted when the Stage ends)
+.superpowers/
+
 # Python
 __pycache__/
 *.pyc

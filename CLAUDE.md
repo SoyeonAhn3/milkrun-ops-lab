@@ -14,14 +14,19 @@
 - `data/config/`: 운영 규칙과 위험 임계값
 - `scripts/`: 데모 데이터를 만드는 스크립트
 - `tests/`: pytest 테스트
+- `.superpowers/`: Stage 진행 중의 설계 문서(`specs/`)와 구현 계획(`plans/`). Git에 넣지 않고 Stage가 끝나면 지운다. 남길 결정은 Phase 완료 기록에 옮긴다
 - `docs/phases/`: Phase 완료 기록 `phase-<N>.md`. 기획서의 Stage N이 Phase N이다. 작성 시점 기록이며 현재 코드의 근거로 쓰지 않는다
 
 ## 파일 지도
 - `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.2. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
+- `.claude/quality.json`: 끝낼 때 검사 명령. 가상환경 Python으로 전체 pytest를 돌리고 JUnit 보고서를 남긴다. Claude가 고치지 않는다
 - `requirements.txt`: 라이브러리 목록, Python 3.12 기준 정확한 버전 고정. Streamlit Cloud 배포도 이 파일을 읽으므로 배포 때 Python 3.12를 고른다. 가상환경은 OneDrive 밖 `%USERPROFILE%\.venvs\milkrun-ops-lab`에 둔다
 - `pyproject.toml`: pytest 설정만 둔다(`tests/` 수집, 루트를 import 경로에 추가)
-- `.gitignore`: Secrets(`.env`, `.streamlit/secrets.toml`)와 Python 캐시 제외
-
-## 하네스
-- `.claude/quality.json`은 아직 없다. Stage 0에서 첫 테스트가 통과하면 Claude가 dev-harness README의 명령을 보여 주고 사용자가 `!`로 실행한다. Claude가 직접 만들지 않는다. 만든 뒤 이 절을 지우고 파일 지도에 `.claude/quality.json` 줄을 더한다.
+- `.gitignore`: Secrets(`.env`, `.streamlit/secrets.toml`), `.superpowers/`, Python 캐시 제외
+- `.gitattributes`: `data/raw/`를 줄바꿈 변환에서 뺀다. 이 저장소는 `core.autocrlf=true`라 없으면 원본 해시가 바뀐다
+- `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
+- `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·버전. 키 이름이 `OperationRules` 필드 이름이다
+- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`
+- `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100)
+- `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복

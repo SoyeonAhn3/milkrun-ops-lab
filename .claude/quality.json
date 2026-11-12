@@ -1,0 +1,2 @@
+{"check": ["cmd", "/c", "%USERPROFILE%\\.venvs\\milkrun-ops-lab\\Scripts\\python.exe", "-m", "pytest", "-q",
+  "--junitxml={result_dir}/junit.xml"], "junit": ["junit.xml"]}
