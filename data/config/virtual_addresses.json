@@ -1,0 +1,15 @@
+{
+  "fc": {"sido": "서울", "sigungu": "영등포구"},
+  "candidates": [
+    {"sido": "서울", "sigungu": "서대문구", "bearing_deg": 58.5},
+    {"sido": "서울", "sigungu": "은평구", "bearing_deg": 71.1},
+    {"sido": "서울", "sigungu": "마포구", "bearing_deg": 83.7},
+    {"sido": "경기", "sigungu": "고양시", "bearing_deg": 111.2},
+    {"sido": "경기", "sigungu": "파주시", "bearing_deg": 111.6},
+    {"sido": "서울", "sigungu": "강서구", "bearing_deg": 146.6},
+    {"sido": "경기", "sigungu": "김포시", "bearing_deg": 148.3},
+    {"sido": "인천", "sigungu": "계양구", "bearing_deg": 175.1},
+    {"sido": "경기", "sigungu": "부천시", "bearing_deg": 192.5},
+    {"sido": "서울", "sigungu": "양천구", "bearing_deg": 201.6}
+  ]
+}

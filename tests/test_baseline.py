@@ -1,0 +1,71 @@
+import math
+from pathlib import Path
+
+import pytest
+
+from core.baseline_generator import angular_order, assign_addresses, search_capacity
+from core.constraint_validator import RoutePlan
+from core.data_loader import AddressCandidate, Supplier, load_address_candidates, load_rules, parse_solomon
+from core.reassignment import DeactivateRoute, MoveSupplier
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def c101():
+    _, suppliers = parse_solomon(ROOT / "data/raw/c101.txt")
+    return {s.supplier_id: s for s in suppliers}, load_rules(ROOT / "data/config/operational_rules.json")
+
+
+def at_angle(sid, deg):
+    rad = math.radians(deg)
+    return Supplier(sid, 10 * math.cos(rad), 10 * math.sin(rad), 1, 0, 100, 0)
+
+
+def test_angular_order_cuts_at_largest_gap(make_rules):
+    # FC (0,0): S01 170°, S02 -170°, S03 90°. 가장 큰 빈틈은 -170°→90° 사이라 S03에서 시작하고 S02는 190°로 펼친다
+    sup = {s.supplier_id: s for s in [at_angle("S01", 170), at_angle("S02", -170), at_angle("S03", 90)]}
+    order = angular_order(sup, make_rules())
+    assert [sid for sid, _ in order] == ["S03", "S01", "S02"]
+    assert [a for _, a in order] == pytest.approx([90, 170, 190])
+
+
+def test_c101_angular_order():
+    suppliers, rules = c101()
+    order = angular_order(suppliers, rules)
+    assert [sid for sid, _ in order] == ["S01", "S02", "S05", "S03", "S04", "S07", "S06", "S09", "S08", "S11", "S10",
+                                         "S12", "S14", "S16", "S15", "S13", "S19", "S17", "S18", "S23", "S21", "S22",
+                                         "S25", "S20", "S24"]
+
+
+def test_search_capacity_120_matches_exact_exploration():
+    # 기대값은 사전 탐색(OR-Tools와 독립된 정확 탐색)의 결과
+    suppliers, rules = c101()
+    r = search_capacity(suppliers, 120, rules)
+    assert (r.arcs_solved, r.arcs_no_solution) == (90, 12)
+    assert (r.risk_mix_candidates, r.passing_candidates) == (207, 207)
+    assert [set(p.supplier_ids) for p in r.baseline.routes] == [
+        {"S01", "S02", "S05", "S03", "S04"}, {"S07", "S06", "S09", "S08", "S11"}, {"S10", "S12", "S14", "S16"},
+        {"S15", "S13", "S19", "S17", "S18"}, {"S23", "S21", "S22"}, {"S25", "S20", "S24"}]
+    assert [(p.route_id, p.vehicle_id) for p in r.baseline.routes] == [(f"R0{k}", f"V0{k}") for k in range(1, 7)]
+    assert r.baseline.cost == pytest.approx(917.05, abs=0.01)
+    assert r.improvement.removed_route == "R05"
+    assert {(op.supplier_id, op.to_route) for op in r.improvement.operations if isinstance(op, MoveSupplier)} \
+        == {("S21", "R06"), ("S22", "R06"), ("S23", "R06")}
+    assert r.improvement.operations[-1] == DeactivateRoute("R05")
+    assert r.improvement.cost_before - r.improvement.cost_after == pytest.approx(123.89, abs=0.01)
+    assert r.improvement.replay.passed
+
+
+def test_assign_addresses_matches_bearing_and_is_distinct():
+    routes = [RoutePlan("R01", "V01", ("S01", "S02")), RoutePlan("R02", "V02", ("S03", "S04"))]
+    angles = {"S01": 75, "S02": 85, "S03": 165, "S04": 175}
+    candidates = [AddressCandidate("서울", "마포구", 83.7), AddressCandidate("서울", "강서구", 146.6),
+                  AddressCandidate("인천", "계양구", 175.1)]
+    got = assign_addresses(routes, angles, candidates)
+    assert {k: v.sigungu for k, v in got.items()} == {"R01": "마포구", "R02": "계양구"}
+
+
+def test_address_candidates_file_loads():
+    candidates = load_address_candidates(ROOT / "data/config/virtual_addresses.json")
+    assert len(candidates) == 10
+    assert candidates[2] == AddressCandidate("서울", "마포구", 83.7)

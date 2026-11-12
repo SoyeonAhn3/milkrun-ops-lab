@@ -48,6 +48,14 @@ class OperationRules:
     cost_model_version: str
 
 
+@dataclass(frozen=True)
+class AddressCandidate:
+    """가상 배치 주소 후보. bearing_deg는 FC 기준 방향(동쪽 0°, 반시계 방향)."""
+    sido: str
+    sigungu: str
+    bearing_deg: float
+
+
 SUPPLIER_COLUMNS = tuple(f.name for f in fields(Supplier))
 
 
@@ -77,6 +85,11 @@ def load_rules(path: Path) -> OperationRules:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["capacity_candidates"] = tuple(data["capacity_candidates"])
     return OperationRules(**data)
+
+
+def load_address_candidates(path: Path) -> list[AddressCandidate]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [AddressCandidate(**c) for c in data["candidates"]]
 
 
 def write_suppliers_csv(suppliers: Iterable[Supplier], path: Path) -> None:

@@ -11,7 +11,7 @@
 - `ai/`: AI Analyst, 도구, 프롬프트. 숫자는 도구가 돌려준 `core/` 계산 결과만 쓴다
 - `data/raw/`: 내려받은 원본 데이터. 고치지 않는다
 - `data/demo/`: 원본에서 가공한 데모 데이터, 고정한 Baseline과 개선 성공 사례
-- `data/config/`: 운영 규칙과 위험 임계값
+- `data/config/`: 운영 규칙과 위험 임계값, 가상 주소 후보
 - `scripts/`: 데모 데이터를 만드는 스크립트
 - `tests/`: pytest 테스트
 - `.superpowers/`: Stage 진행 중의 설계 문서(`specs/`)와 구현 계획(`plans/`). Git에 넣지 않고 Stage가 끝나면 지운다. 남길 결정은 Phase 완료 기록에 옮긴다
@@ -27,14 +27,17 @@
 - `.gitattributes`: `data/raw/`를 줄바꿈 변환에서 뺀다. 이 저장소는 `core.autocrlf=true`라 없으면 원본 해시가 바뀐다
 - `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
 - `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·버전. 키 이름이 `OperationRules` 필드 이름이다
-- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`
+- `data/config/virtual_addresses.json`: FC 가상 위치(서울 영등포구)와 시군구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
+- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
 - `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. Stage 1 DuckDB KPI도 여기에 더한다
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체 집합별 캐시). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`를 차례로 적용하고 영향 노선만 다시 계산한 뒤 전체 검증(`apply_operations`). Stage 2 Draft가 이 위에 선다
+- `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 한글 주소 CSV 왕복
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09 통과·실패
 - `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 잘못된 이동 오류
+- `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일
