@@ -19,6 +19,7 @@
 
 ## 파일 지도
 - `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.3. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
+- `README.md`, `README_ko.md`: 프로젝트 소개(영어·한국어). 데이터 출처, 데모 조건, 실행 방법, Phase 상태 표, 한계. Phase가 끝나면 `readme-update`로 갱신한다
 - `docs/phases/phase-0.md`: Phase 0 완료 기록. 원본 출처·해시, 용량 비교표, 선택 Baseline, 개선 사례, S2·S3 결과, 가상 주소 대응, 남길 결정
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
 - `.claude/quality.json`: 끝낼 때 검사 명령. 가상환경 Python으로 전체 pytest를 돌리고 JUnit 보고서를 남긴다. Claude가 고치지 않는다

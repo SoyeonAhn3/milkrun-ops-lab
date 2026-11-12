@@ -1,0 +1,136 @@
+🌐 [한국어](./README_ko.md) | [English](./README.md)
+
+# MilkRun Ops Lab
+> 공개 VRPTW 벤치마크로 밀크런 업체 재배정·노선 통합을 필수 제약으로 검증하고 예상 비용을 비교하는 운영 시뮬레이터.
+
+## 개요
+
+밀크런 운영 담당자는 업체를 다른 노선으로 옮기거나 덜 찬 노선을 없앨 때 용량·픽업 시간창·FC 복귀 마감을 지키는지, 비용이 어떻게 바뀌는지 알아야 한다. 이 프로젝트는 Solomon C101 벤치마크로 고정된 6노선 기준 운영(Baseline)과 검증된 6 → 5 통합 사례를 만들고, 솔버 결과를 그대로 믿지 않고 독립 검증기로 모든 계획을 다시 확인한다.
+
+포트폴리오·데모 프로젝트다. 데이터는 데모 조건을 명시한 공개 벤치마크이며 실제 배차 데이터가 아니고, 비용은 모두 비용 지수로 계산한 예상값이다.
+
+현재 상태: Phase 0(데이터·운영 규칙)이 끝났다. 화면은 아직 없고 모든 것이 스크립트와 테스트로 실행된다.
+
+## 목차
+- [동작 흐름](#동작-흐름)
+- [데이터와 데모 조건](#데이터와-데모-조건)
+- [기술 스택](#기술-스택)
+- [빠른 시작](#빠른-시작)
+- [테스트](#테스트)
+- [프로젝트 구조](#프로젝트-구조)
+- [문서](#문서)
+- [현재 상태](#현재-상태)
+- [한계점](#한계점)
+
+## 동작 흐름
+
+```text
+data/raw/c101.txt (앞 25개 고객 → 업체 S01~S25)
+  ↓ FC 기준 각도로 업체 정렬
+  ↓ 이어진 업체 3곳 이상 묶음마다 OR-Tools로 방문 순서 계산(차량 1대, 시간창)
+  ↓ 노선마다 독립된 시간·적재 재구성으로 다시 검증(제약 V01~V09)
+  ↓ 한 줄을 부채꼴 6조각으로 자르는 모든 경우 시험 → 저적재·정상·Capa 위험 노선이 섞인 계획만 남김
+  ↓ 각 계획에서 저적재 노선 하나를 없애고 업체를 재배정 → 검증된 최대 절감 사례 선택
+  ↓ data/demo/에 저장(baseline_routes.json, known_improvement.json, suppliers.csv, vehicles.csv)
+```
+
+## 데이터와 데모 조건
+
+| 항목 | 값 |
+|------|-----|
+| 출처 | Solomon VRPTW C101 앞 25개 고객 — `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt` |
+| SHA-256 | `bb9cc415285b1f18ed5ba1428c1caa9e31e880c72c7561587b061266229cf077` (테스트가 확인) |
+| 차량 용량 | **120** (데모 조건, 원본은 200). 110~150을 비교해 모두 통과했고 120을 유지 |
+| 노선당 업체 수 | 최소 3곳 |
+| 거리·시간 | 유클리드 거리, 이동시간 = 거리(벤치마크 단위, 시각 변환 없음) |
+| 비용(`cost-v1`) | 운행 차량 1대당 고정비 100 + 거리 1단위당 1 (통화가 아닌 비용 지수) |
+| 적재율 구간 | 저적재 < 50%, Capa 위험 ≥ 90% |
+| 주소 | 노선마다 실제 한국 시군구 이름을 **가상 배치 주소**로 붙인다(FC는 서울 영등포구로 가정). 실제 위치가 아니다 |
+
+용량 120의 고정 결과: 6노선, 예상 총비용 917.05. 저적재 노선 R05의 업체 3곳을 R06으로 옮기고 R05를 운행 제외하면 모든 제약을 통과하고 예상 총비용이 793.16(−13.5%)으로 줄어든다.
+
+## 기술 스택
+
+| Technology | Role | Why |
+|------------|------|-----|
+| Python 3.12 | 모든 계산 코드와 스크립트 | `requirements.txt`의 버전을 3.12 기준으로 고정 |
+| Google OR-Tools | 시간창을 지키는 노선 하나의 방문 순서 계산 | 시간창 경로 문제를 다루고, 결과는 자체 코드로 다시 검증 |
+| pytest | 손계산 예제, 고정 파일 검사, 재생성 검사 | 위험 영역 계산(적재·시간·비용)을 테스트로 묶어 둠 |
+
+`requirements.txt`에는 다음 Phase에서 쓸 Streamlit, DuckDB, pandas, Plotly, anthropic도 고정돼 있지만 아직 쓰지 않는다.
+
+## 빠른 시작
+
+사전 요구사항: Python 3.12. 가상환경은 OneDrive 밖에 둔다.
+
+```bat
+python -m venv %USERPROFILE%\.venvs\milkrun-ops-lab
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+원본에서 데모 데이터를 다시 만든다(저장소 루트에서 실행, 약 1분):
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m scripts.build_demo_data
+```
+
+용량 비교표, 선택 용량, S2·S3 시나리오 결과, 노선별 주소를 출력하고 `data/demo/`를 다시 쓴다. 다시 실행해도 같은 파일이 나온다.
+
+## 테스트
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pytest
+```
+
+테스트 49개: 원본 해시, 손계산 제약 예제(V01~V09), 적재율 구간 경계, 솔버 정수화 안전성, 조작 재생, 용량 120 탐색과 사전 정확 탐색의 일치, 고정 파일과 재계산·재생성 결과의 일치.
+
+## 프로젝트 구조
+
+```text
+milkrun-ops-lab/
+├── core/                      # 계산 코드, 화면 없음
+│   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 업체 CSV
+│   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09
+│   ├── analytics.py           # 적재율 구간, cost-v1
+│   ├── route_optimizer.py     # OR-Tools 단일 노선 계산
+│   ├── reassignment.py        # 업체 이동·노선 운행 제외 재생
+│   └── baseline_generator.py  # 부채꼴 Baseline 탐색, 개선 사례 탐색, 주소
+├── scripts/build_demo_data.py # data/demo/ 생성
+├── data/
+│   ├── raw/c101.txt           # 원본 벤치마크, 고치지 않음
+│   ├── config/                # 운영 규칙, 가상 주소 후보
+│   └── demo/                  # 고정 Baseline과 개선 사례(생성 결과)
+├── tests/                     # pytest
+├── plan/                      # MVP 기획서
+└── docs/phases/               # Phase 완료 기록
+```
+
+## 문서
+
+| 문서 | 내용 |
+|------|------|
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.3: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
+| `docs/phases/phase-0.md` | Phase 0 기록: 용량 비교, 선택 Baseline, 개선 사례, S2·S3 결과, 결정 사항 |
+
+## 현재 상태
+
+<!-- phase-status:start -->
+| Phase | Status | Deliverable |
+|-------|--------|-------------|
+| Phase 0 — 데이터·운영 규칙 확정 | ✅ 완료 | 고정 6노선 Baseline과 검증된 6 → 5 통합 사례(예상 비용 −13.5%), 스크립트·테스트로 재현 |
+| Phase 1 — 분석과 현황 화면 | 📋 예정 | DuckDB KPI, Baseline 전용 Overview·Route Management 화면 |
+| Phase 2 — 핵심 시뮬레이터 | 📋 예정 | Draft/Undo, 업체 이동·물량 변경, 노선 재계산·검증, Before/After 비교 |
+| Phase 3 — 비교 및 AI | 📋 예정 | 저장 복사본·내보내기가 있는 Scenario History, 가드레일을 갖춘 AI Analyst 패널 |
+| Phase 4 — 데모 배포 | 📋 예정 | Secrets·요청 제한을 갖춘 Streamlit Community Cloud 데모 |
+<!-- phase-status:end -->
+
+## 한계점
+
+- 화면과 AI가 아직 없다. 결과는 생성 스크립트 출력과 `data/demo/` 파일로 확인한다
+- 데모 조건(용량 120)을 적용한 벤치마크 데이터이며 실제 배차 데이터가 아니다. 거리·시간은 벤치마크 단위다
+- 주소는 방향으로 고른 가상 배치이고, 시군구 방위각은 근사값이다
+- OR-Tools는 지역 탐색(greedy descent)으로 돌기 때문에 노선 결과의 최적성은 입증되지 않고, "해 없음"도 불가능의 입증이 아니다
+- 재현이 보장되는 것은 고정 개선 사례 하나뿐이다. 다른 변경은 실패할 수 있다(예: S2의 S15 → R03 이동은 해를 찾지 못함)
+
+---
+<p align="center">Made with AI-assisted development</p>
