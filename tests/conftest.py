@@ -1,6 +1,15 @@
 import pytest
 
-from core.data_loader import OperationRules
+from core.data_loader import OperationRules, Supplier
+
+
+@pytest.fixture
+def hand_suppliers():
+    """손계산 예제. FC (0,0)에서 A→B: A 도착 5·시작 10·출발 15, B 도착 21·시작 21·출발 26, 복귀 26 + √109."""
+    return {
+        "A": Supplier("A", 3, 4, 4, 10, 20, 5),
+        "B": Supplier("B", 3, 10, 3, 0, 30, 5),
+    }
 
 
 @pytest.fixture
