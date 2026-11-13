@@ -4,7 +4,8 @@ import pytest
 
 from core.analytics import baseline_report
 from core.data_loader import load_rules
-from ui.charts import route_map, route_timeline
+from core.simulation import Draft, apply_preset, load_simulation_base
+from ui.charts import ROUTE_COLORS, plan_map, route_map, route_timeline
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo"
@@ -68,3 +69,46 @@ def test_timeline_has_no_empty_wait_bars(report):
     routes = report.routes.set_index("route_id")
     for rid, vehicle in (("R04", "V04"), ("R06", "V06")):
         assert bars(route_timeline(report.stops, routes.loc[rid], report.rules), "대기", f"차량 {vehicle}") == []
+
+
+@pytest.fixture(scope="module")
+def sim():
+    base = load_simulation_base(DEMO, RULES)
+    return base, apply_preset("S1", base, Draft()).result.replay.routes
+
+
+def point_color(fig, sid):
+    points = trace(fig, "업체")
+    return points.marker.color[list(points.customdata).index(sid)]
+
+
+def test_plan_map_before_run_draws_baseline_paths_and_recolors_points(sim):
+    base, after = sim
+    fig = plan_map(base.suppliers, base.routes, after, False, RULES)
+    lines = [t for t in fig.data if t.mode == "lines"]
+    assert [t.name for t in lines] == ["R01", "R02", "R03", "R04", "R05", "R06"]
+    assert all(t.line.dash in (None, "solid") for t in lines)
+    assert len(trace(fig, "업체").x) == 25
+    assert point_color(fig, "S21") == ROUTE_COLORS["R06"] and point_color(fig, "S01") == ROUTE_COLORS["R01"]
+
+
+def test_plan_map_after_run_overlays_dashed_baseline_for_changed_routes(sim):
+    base, after = sim
+    fig = plan_map(base.suppliers, base.routes, after, True, RULES)
+    names = [t.name for t in fig.data if t.mode == "lines"]
+    assert "R06 Baseline" in names and "R06" in names and "R05 Baseline" in names and "R05" not in names
+    assert names.count("R01") == 1 and "R01 Baseline" not in names
+    assert trace(fig, "R06 Baseline").line.dash == "dash"
+    r06 = trace(fig, "R06")
+    assert list(zip(r06.x[1:-1], r06.y[1:-1])) == [(base.suppliers[s].x, base.suppliers[s].y)
+                                                   for s in after[5].supplier_ids]
+
+
+def test_plan_map_highlights_selected_supplier_and_target(sim):
+    base, _ = sim
+    fig = plan_map(base.suppliers, base.routes, base.routes, False, RULES, selected="S13", target="R05")
+    points = trace(fig, "업체")
+    widths = list(points.marker.line.width)
+    i = list(points.customdata).index("S13")
+    assert widths[i] > max(w for j, w in enumerate(widths) if j != i)
+    assert trace(fig, "R05").line.width == 4 and trace(fig, "R01").line.width == 2
