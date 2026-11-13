@@ -49,7 +49,7 @@ def test_edit_after_run_shows_stale_result_and_locks_save():
     at.selectbox(key="demand_supplier").set_value("S01").run()
     at.number_input(key="demand_value").set_value(11).run()
     text = page_text(click(at, "add_op"))
-    assert "현재안 미검증" in text and "저장 잠김" in text and "이전 입력(rev 5)의 결과" in text
+    assert "현재안 미검증" in text and "저장 잠김" in text and "이전 입력의 결과 · 현재안 미검증" in text
     assert "S01 물량 10 → 11" in text
     assert "절감" not in text
 
@@ -69,13 +69,13 @@ def test_undo_after_s1_shows_v11():
 def test_choices_only_offer_valid_operations():
     at = run_page()
     at.selectbox(key="sim_from_route").set_value("R03").run()
-    assert "R03" not in at.selectbox(key="move_target").options
+    assert not any(o.startswith("R03 ") for o in at.selectbox(key="move_target").options)
     at.radio(key="op_kind").set_value("노선 운행 제외").run()
     at.selectbox(key="deactivate_route").set_value("R05").run()
     click(at, "add_op")
-    assert "R05" not in at.selectbox(key="deactivate_route").options
+    assert not any(o.startswith("R05 ") for o in at.selectbox(key="deactivate_route").options)
     at.radio(key="op_kind").set_value("업체 재배정").run()
-    assert "R05" not in at.selectbox(key="move_target").options
+    assert not any(o.startswith("R05 ") for o in at.selectbox(key="move_target").options)
     at.radio(key="op_kind").set_value("물량 변경").run()
     assert at.number_input(key="demand_value").proto.max == 120
 
@@ -85,7 +85,7 @@ def test_emptied_source_route_falls_back_without_exception():
     assert at.selectbox(key="sim_from_route").value == "R05"
     click(at, "preset_S1")  # R05의 업체가 모두 빠진다
     source = at.selectbox(key="sim_from_route")
-    assert "R05" not in source.options and source.value == source.options[0]
+    assert not any(o.startswith("R05 ") for o in source.options) and source.options[0].startswith(source.value + " ")
     assert not at.button(key="add_op").disabled
 
 
@@ -113,3 +113,38 @@ def test_draft_survives_page_switch():
     at.run()
     text = page_text(at)
     assert "실행 가능 · 최적성 미보장" in text and "R05 운행 제외" in text
+
+
+def test_source_and_target_options_show_region_load_and_room():
+    at = run_page(route="R04")
+    assert "R04 · 서울 강서구 · 100.0% Capa 위험" in at.selectbox(key="sim_from_route").options
+    assert "S13 · 물량 30" in at.selectbox(key="move_supplier").options
+    assert any(o.startswith("R05 · 경기 김포시 · 여유 70") for o in at.selectbox(key="move_target").options)
+
+
+def test_distance_hint_before_run():
+    at = run_page(route="R04")
+    at.selectbox(key="move_supplier").set_value("S13").run()
+    at.selectbox(key="move_target").set_value("R05").run()
+    text = page_text(at)
+    assert "S13에서 R05의 가장 가까운 업체" in text and "실행 전 가늠값" in text
+
+
+def test_s1_shows_route_deltas_risks_and_detour():
+    text = page_text(click(run_page(), "preset_S1"))
+    for phrase in ("해소된 위험", "R05 저적재", "새로 생긴 위험", "R06 Capa 위험", "동선 확인 필요", "1.13배", "운행 제외"):
+        assert phrase in text, phrase
+    assert "rev" not in text
+
+
+def test_map_and_timelines_render():
+    at = click(run_page(), "preset_S1")
+    assert len(at.get("plotly_chart")) >= 3   # 경로도 + R06 전후 타임라인
+
+
+def test_removed_supplier_stays_struck_through():
+    at = run_page(route="R04")
+    at.selectbox(key="move_supplier").set_value("S13").run()
+    at.selectbox(key="move_target").set_value("R05").run()
+    html = "\n".join(h.value for h in click(at, "add_op").html)
+    assert "line-through" in html and "(S13)" in html
