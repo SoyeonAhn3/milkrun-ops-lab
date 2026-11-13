@@ -29,12 +29,20 @@ class RouteSolver:
         self.suppliers = suppliers
         self.capacity = capacity
         self.rules = rules
-        self._cache: dict[frozenset[str], RouteSolveResult] = {}
+        # 키는 업체와 수요의 묶음. 수요만 바꾼 솔버(with_suppliers)가 이 캐시를 함께 쓴다
+        self._cache: dict[frozenset[tuple[str, int]], RouteSolveResult] = {}
+
+    def with_suppliers(self, suppliers: Mapping[str, Supplier]) -> "RouteSolver":
+        """수요만 바꾼 업체 표로 같은 용량·규칙의 솔버. 수요 외 업체 값은 같아야 한다."""
+        solver = RouteSolver(suppliers, self.capacity, self.rules)
+        solver._cache = self._cache
+        return solver
 
     def solve(self, supplier_ids: Iterable[str]) -> RouteSolveResult:
-        key = frozenset(supplier_ids)
+        ids = sorted(set(supplier_ids))
+        key = frozenset((sid, self.suppliers[sid].base_demand) for sid in ids)
         if key not in self._cache:
-            self._cache[key] = self._solve(sorted(key))
+            self._cache[key] = self._solve(ids)
         return self._cache[key]
 
     def _solve(self, ids: list[str]) -> RouteSolveResult:

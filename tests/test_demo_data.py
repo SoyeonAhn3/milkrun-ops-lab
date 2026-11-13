@@ -8,7 +8,7 @@ from core.analytics import load_band, overall_utilization_pct, plan_cost, route_
 from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
 from core.constraint_validator import RoutePlan, reconstruct_route, validate_plan
 from core.data_loader import load_address_candidates, load_rules, load_suppliers_csv, parse_solomon
-from core.reassignment import DeactivateRoute, MoveSupplier, apply_operations
+from core.reassignment import apply_operations, operation_from_json
 from core.route_optimizer import RouteSolver
 from scripts.build_demo_data import (CapacityNotFound, addressed_suppliers, choose_capacity, describe_scenarios,
                                      write_demo_files)
@@ -30,13 +30,6 @@ def csv_rows(path):
 def plans(route_objects):
     return [RoutePlan(r["route_id"], r["vehicle_id"], tuple(s["supplier_id"] for s in r["stops"]), r["active"])
             for r in route_objects]
-
-
-def operation(obj):
-    if obj["type"] == "move_supplier":
-        return MoveSupplier(obj["supplier_id"], obj["from_route"], obj["to_route"])
-    assert obj["type"] == "deactivate_route"
-    return DeactivateRoute(obj["route_id"])
 
 
 @pytest.fixture(scope="module")
@@ -155,7 +148,7 @@ def test_known_improvement_replays_to_stored_result(baseline, improvement, suppl
     capacity = improvement["capacity"]
     assert capacity == baseline["capacity"]
     assert improvement["comparison"] == {"same_supplier_demand": True, "same_constraints": True, "same_cost_model": True}
-    replay = apply_operations(plans(baseline["routes"]), [operation(o) for o in improvement["operations"]],
+    replay = apply_operations(plans(baseline["routes"]), [operation_from_json(o) for o in improvement["operations"]],
                               RouteSolver(suppliers, capacity, RULES))
     assert replay.passed
     assert list(replay.routes) == plans(improvement["after_routes"])

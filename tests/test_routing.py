@@ -1,3 +1,5 @@
+import dataclasses
+
 from core.constraint_validator import reconstruct_route, validate_route
 from core.data_loader import Supplier
 from core.route_optimizer import RouteSolver
@@ -45,3 +47,12 @@ def test_found_sequence_passes_independent_validation(hand_suppliers, make_rules
 def test_solve_is_cached_by_supplier_set(hand_suppliers, make_rules):
     solver = RouteSolver(hand_suppliers, 7, make_rules())
     assert solver.solve(["A", "B"]) is solver.solve(["B", "A"])
+
+
+def test_cache_distinguishes_demand(hand_suppliers, make_rules):
+    solver = RouteSolver(hand_suppliers, 7, make_rules())
+    heavy = solver.with_suppliers({**hand_suppliers, "A": dataclasses.replace(hand_suppliers["A"], base_demand=5)})
+    assert solver.solve(["A", "B"]).status == "FOUND"
+    assert heavy.solve(["A", "B"]).status == "INFEASIBLE"
+    assert solver.solve(["A", "B"]).status == "FOUND"
+    assert heavy.suppliers["A"].base_demand == 5 and solver.suppliers["A"].base_demand == 4
