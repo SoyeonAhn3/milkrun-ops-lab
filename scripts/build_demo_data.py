@@ -12,11 +12,12 @@ from typing import Mapping, Sequence
 
 from core.analytics import load_band, overall_utilization_pct, plan_cost, route_cost, utilization_pct
 from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
-from core.constraint_validator import RoutePlan, RouteSchedule, Violation, distance, validate_plan
+from core.constraint_validator import RoutePlan, RouteSchedule, Violation, validate_plan
 from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_address_candidates, load_rules,
                               parse_solomon, write_suppliers_csv)
 from core.reassignment import MoveSupplier, Operation, apply_operations
 from core.route_optimizer import RouteSolver
+from core.simulation import scenario_targets
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -154,16 +155,11 @@ def write_demo_files(result: CapacitySearch, suppliers: Mapping[str, Supplier], 
 def describe_scenarios(result: CapacitySearch, suppliers: Mapping[str, Supplier], rules: OperationRules) -> list[str]:
     """S2(Capa 위험 노선 업체를 이웃 노선으로 이동)와 S3(그 업체 물량 +30%)를 한 번 실행한 결과 한 줄씩."""
     capacity, routes = result.capacity, result.baseline.routes
-    loads = [sum(suppliers[s].base_demand for s in r.supplier_ids) for r in routes]
-    k = next(i for i, load in enumerate(loads) if load_band(utilization_pct(load, capacity), rules) == "CAPACITY_RISK")
-    risk = routes[k]
-    neighbors = [routes[i] for i in (k - 1, k + 1) if 0 <= i < len(routes)]
-    _, sid, target = min(
-        (distance((suppliers[a].x, suppliers[a].y), (suppliers[b].x, suppliers[b].y)), a, n.route_id)
-        for n in neighbors for a in sorted(risk.supplier_ids) for b in sorted(n.supplier_ids))
+    sid, risk_id, target = scenario_targets(routes, suppliers, capacity, rules)
+    risk = next(r for r in routes if r.route_id == risk_id)
 
-    replay = apply_operations(routes, [MoveSupplier(sid, risk.route_id, target)], RouteSolver(suppliers, capacity, rules))
-    s2 = f"S2 업체 이동 {sid} {risk.route_id}→{target}: "
+    replay = apply_operations(routes, [MoveSupplier(sid, risk_id, target)], RouteSolver(suppliers, capacity, rules))
+    s2 = f"S2 업체 이동 {sid} {risk_id}→{target}: "
     if replay.passed:
         s2 += (f"검증 통과, 예상 총비용 {result.baseline.cost:.2f} → "
                f"{plan_cost(replay.check.schedules.values(), rules):.2f}")
@@ -177,7 +173,7 @@ def describe_scenarios(result: CapacitySearch, suppliers: Mapping[str, Supplier]
     new = round(old * 1.3)
     changed = {**suppliers, sid: dataclasses.replace(suppliers[sid], base_demand=new)}
     solved = RouteSolver(changed, capacity, rules).solve(risk.supplier_ids)
-    s3 = f"S3 물량 +30% {sid} {old}→{new} ({risk.route_id}): {solved.status}" + (f" — {solved.detail}" if solved.detail else "")
+    s3 = f"S3 물량 +30% {sid} {old}→{new} ({risk_id}): {solved.status}" + (f" — {solved.detail}" if solved.detail else "")
     return [s2, s3]
 
 

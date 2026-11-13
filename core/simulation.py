@@ -1,0 +1,162 @@
+"""시뮬레이션 Draft: Baseline + 조작 목록 + revision + 마지막 실행 결과.
+
+현재안은 매번 Baseline에서 조작 목록을 처음부터 재생해 만든다. 그래서 Undo는 마지막 조작을 빼는 것, 초기화는
+목록을 비우는 것이고, 재계산 노선은 "Baseline 이후 손댄 모든 노선"이라 누락이 없다. 같은 입력의 노선은 솔버
+캐시가 다시 쓴다. 조작·Undo·초기화는 모두 revision을 올리고, 실행 결과는 만든 revision과 같을 때만 현재안의
+상태가 된다.
+"""
+import json
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Mapping, Sequence
+
+import pandas as pd
+
+from core.analytics import BaselineReport, baseline_report, load_band, plan_kpis, utilization_pct
+from core.constraint_validator import RoutePlan, distance
+from core.data_loader import OperationRules, Supplier, load_suppliers_csv
+from core.reassignment import (ChangeDemand, MoveSupplier, Operation, ReplayResult, apply_operations, assign,
+                               operation_from_json)
+from core.route_optimizer import RouteSolver
+
+PRESETS = ("S1", "S2", "S3")
+
+
+@dataclass(frozen=True)
+class SimulationBase:
+    """바꾸지 않는 입력: 고정 Baseline 계획·업체·용량·규칙과 Baseline KPI, 캐시를 가진 솔버."""
+    routes: tuple[RoutePlan, ...]
+    suppliers: dict[str, Supplier]
+    capacity: int
+    rules: OperationRules
+    demo_dir: Path
+    baseline: BaselineReport
+    solver: RouteSolver
+
+
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBase:
+    stored = _read_json(demo_dir / "baseline_routes.json")
+    routes = tuple(RoutePlan(r["route_id"], r["vehicle_id"], tuple(s["supplier_id"] for s in r["stops"]), r["active"])
+                   for r in stored["routes"])
+    suppliers = load_suppliers_csv(demo_dir / "suppliers.csv")
+    capacity = stored["capacity"]
+    return SimulationBase(routes, suppliers, capacity, rules, demo_dir, baseline_report(demo_dir, rules),
+                          RouteSolver(suppliers, capacity, rules))
+
+
+@dataclass(frozen=True)
+class RunResult:
+    input_revision: int
+    status: str  # VALIDATED / INVALID / NO_SOLUTION_FOUND / INFEASIBLE / ERROR
+    replay: ReplayResult
+    kpis: tuple[pd.DataFrame, pd.DataFrame, dict] | None  # (노선별, 방문별, 전체). 해 없는 노선이 있으면 None
+
+
+def decide_status(replay: ReplayResult) -> str:
+    """손댄 노선의 계산 결과가 먼저: 오류 → 불가능 → 해 미발견. 모두 해를 찾았으면 전체 검증으로 정한다."""
+    statuses = {r.status for r in replay.route_results.values()}
+    for status in ("ERROR", "INFEASIBLE", "NO_SOLUTION_FOUND"):
+        if status in statuses:
+            return status
+    return "VALIDATED" if replay.check.passed else "INVALID"
+
+
+@dataclass(frozen=True)
+class Draft:
+    operations: tuple[Operation, ...] = ()
+    revision: int = 0
+    result: RunResult | None = None
+
+    def add(self, op: Operation, base: SimulationBase) -> "Draft":
+        operations = self.operations + (op,)
+        assign(base.routes, operations, base.suppliers)  # 적용할 수 없는 조작이면 ValueError
+        return replace(self, operations=operations, revision=self.revision + 1)
+
+    def undo(self) -> "Draft":
+        if not self.operations:
+            raise ValueError("no operation to undo")
+        return replace(self, operations=self.operations[:-1], revision=self.revision + 1)
+
+    def reset(self) -> "Draft":
+        return replace(self, operations=(), revision=self.revision + 1)
+
+    def run(self, base: SimulationBase) -> "Draft":
+        replay = apply_operations(base.routes, self.operations, base.solver)
+        kpis = None
+        if replay.check is not None:
+            kpis = plan_kpis(replay.routes, replay.check.schedules, replay.suppliers, base.demo_dir, base.rules)
+        return replace(self, result=RunResult(self.revision, decide_status(replay), replay, kpis))
+
+    @property
+    def status(self) -> str:
+        if self.result is not None and self.result.input_revision == self.revision:
+            return self.result.status
+        return "DRAFT"
+
+    @property
+    def can_save(self) -> bool:
+        return self.status == "VALIDATED"
+
+
+@dataclass(frozen=True)
+class Comparison:
+    same_demand: bool  # 업체별 실제 물량이 모두 같음(총량만 같으면 다름)
+    demand_changes: tuple[tuple[str, int, int], ...]  # (업체, Baseline 물량, 현재안 물량)
+    before: dict  # Baseline PLAN_KPIS_SQL 행
+    after: dict  # 현재안 PLAN_KPIS_SQL 행
+    cost_diff: float
+    cost_pct: float
+
+
+def compare(base: SimulationBase, result: RunResult) -> Comparison:
+    if result.kpis is None:
+        raise ValueError(f"no route KPIs for status {result.status}")
+    changes = tuple((sid, base.suppliers[sid].base_demand, s.base_demand)
+                    for sid, s in sorted(result.replay.suppliers.items())
+                    if s.base_demand != base.suppliers[sid].base_demand)
+    before, after = base.baseline.plan, result.kpis[2]
+    diff = after["total_cost"] - before["total_cost"]
+    return Comparison(not changes, changes, before, after, diff, diff * 100 / before["total_cost"])
+
+
+def moved_suppliers(before: Sequence[RoutePlan], after: Sequence[RoutePlan]) -> list[tuple[str, str, str]]:
+    """(업체, 이전 노선, 새 노선). 옮겼다가 되돌린 업체는 없다."""
+    old = {sid: r.route_id for r in before for sid in r.supplier_ids}
+    new = {sid: r.route_id for r in after for sid in r.supplier_ids}
+    return [(sid, old[sid], new[sid]) for sid in sorted(new) if old.get(sid) != new[sid]]
+
+
+def scenario_targets(routes: Sequence[RoutePlan], suppliers: Mapping[str, Supplier], capacity: int,
+                     rules: OperationRules) -> tuple[str, str, str]:
+    """S2·S3 대상: 첫 Capa 위험 노선에서 이웃 노선(앞·뒤) 업체와 가장 가까운 업체와 그 이웃 노선."""
+    loads = [sum(suppliers[s].base_demand for s in r.supplier_ids) for r in routes]
+    k = next(i for i, load in enumerate(loads) if load_band(utilization_pct(load, capacity), rules) == "CAPACITY_RISK")
+    risk = routes[k]
+    neighbors = [routes[i] for i in (k - 1, k + 1) if 0 <= i < len(routes)]
+    _, sid, target = min(
+        (distance((suppliers[a].x, suppliers[a].y), (suppliers[b].x, suppliers[b].y)), a, n.route_id)
+        for n in neighbors for a in sorted(risk.supplier_ids) for b in sorted(n.supplier_ids))
+    return sid, risk.route_id, target
+
+
+def preset_operations(name: str, base: SimulationBase) -> tuple[Operation, ...]:
+    if name == "S1":
+        return tuple(operation_from_json(o) for o in _read_json(base.demo_dir / "known_improvement.json")["operations"])
+    sid, risk, target = scenario_targets(base.routes, base.suppliers, base.capacity, base.rules)
+    if name == "S2":
+        return (MoveSupplier(sid, risk, target),)
+    if name == "S3":
+        return (ChangeDemand(sid, round(base.suppliers[sid].base_demand * 1.3)),)
+    raise ValueError(f"unknown preset {name}")
+
+
+def apply_preset(name: str, base: SimulationBase, draft: Draft) -> Draft:
+    """지금 Draft를 버리고 Baseline에서 사례의 조작을 하나씩 이력에 넣은 뒤 실행한다."""
+    draft = draft.reset()
+    for op in preset_operations(name, base):
+        draft = draft.add(op, base)
+    return draft.run(base)
