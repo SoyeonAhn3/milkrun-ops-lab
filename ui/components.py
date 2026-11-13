@@ -61,11 +61,12 @@ def status_badges(statuses: list[str]) -> str:
 
 
 def page_title(title: str) -> None:
+    """글자 폭만 차지해 가로 묶음 안에서 옆 요소가 바로 붙는다."""
     st.html(
         f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-family:{FONT};color:{INK}">'
         f'<h1 style="margin:0;padding:0;font-size:28px;font-weight:700;letter-spacing:-0.02em">{title}</h1>'
         f'<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;'
-        f'background:#e7eef8;color:#1c4f8f;font-size:13px;font-weight:600">{svg_icon(LOCK, "#1c4f8f", 14)}현재 운영 · Baseline</span></div>')
+        f'background:#e7eef8;color:#1c4f8f;font-size:13px;font-weight:600">{svg_icon(LOCK, "#1c4f8f", 14)}현재 운영 · Baseline</span></div>', width="content")
 
 
 def notice() -> None:
@@ -92,21 +93,25 @@ def unit(text: str) -> str:
 
 
 def sidebar(versions: Sequence[str]) -> None:
-    """메뉴 아래 공통 사이드바: 앞으로 생길 메뉴(회색, 누를 수 없음), 앱 이름, 데이터 기준.
+    """공통 사이드바: 앱 이름, 메뉴 링크, 앞으로 생길 메뉴(회색, 누를 수 없음), 데이터 기준.
 
     app.py가 아니라 각 화면이 부른다. AppTest는 switch_page 뒤에 진입점이 그린 사이드바를 버리기 때문이다.
+    Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 기본 메뉴는 숨기고(app.py) 메뉴 링크를 여기서 그린다.
     """
+    st.sidebar.html(
+        f'<div style="font-family:{FONT};padding:0 8px;line-height:1.6;color:{MUTED_INK}">'
+        f'<div style="font-size:17px;font-weight:700;color:{INK}">MilkRun Ops Lab</div>'
+        f'<div style="font-size:12px">밀크런 운영 개선 시뮬레이터</div></div>')
+    st.sidebar.page_link("pages/overview.py", label="운영 현황", icon=":material/dashboard:")
+    st.sidebar.page_link("pages/route_management.py", label="노선 상세", icon=":material/route:")
     item = ('<div aria-disabled="true" style="display:flex;align-items:center;gap:10px;min-height:40px;'
             f'padding:0 8px;color:{DISABLED_INK};font-size:14px">{{icon}}{{label}}</div>')
     st.sidebar.html(
         f'<div style="font-family:{FONT}">'
         + item.format(icon=svg_icon(FLASK, DISABLED_INK, 18), label="시뮬레이션 · Phase 2")
         + item.format(icon=svg_icon(CLOCK, DISABLED_INK, 18), label="시나리오 기록 · Phase 3")
-        + f'<div style="margin-top:28px;padding:0 8px;line-height:1.6;color:{MUTED_INK}">'
-        f'<div style="font-size:17px;font-weight:700;color:{INK}">MilkRun Ops Lab</div>'
-        f'<div style="font-size:12px">밀크런 운영 개선 시뮬레이터</div>'
-        f'<div style="font-size:12px;margin-top:16px">데이터 기준<br>Solomon C101 앞 25곳<br>{" · ".join(versions)}</div>'
-        f'</div></div>')
+        + f'<div style="margin-top:28px;padding:0 8px;font-size:12px;line-height:1.6;color:{MUTED_INK}">'
+        f'데이터 기준<br>Solomon C101 앞 25곳<br>{" · ".join(versions)}</div></div>')
 
 
 def section_header(title: str, note: str = "", aside: str = "") -> None:

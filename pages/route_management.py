@@ -27,22 +27,19 @@ def label(rid: str) -> str:
 
 # 노선 선택. 이 화면에 처음 들어올 때만 주소창 값을 읽는다(위젯 index를 주소창 값으로 다시 계산하면
 # 지역을 두 번 바꿀 때 선택이 어긋난다). 세션·주소창 키는 앞으로 생길 시나리오 상태와 다른 이름을 쓴다.
-title_col, region_col, route_col, note_col = st.columns([2.2, 1, 1.6, 1.6], vertical_alignment="bottom")
-with title_col:
-    page_title("노선 상세")
+# 제목·Baseline 배지 바로 옆에 드롭다운을 붙이려고 열 비율 대신 왼쪽부터 쌓는 가로 묶음을 쓴다.
 if "baseline_route" not in st.session_state:
     rid = st.query_params.get("route")
     rid = rid if rid in route_ids else route_ids[0]
     st.session_state.baseline_region, st.session_state.baseline_route = region_of[rid], rid
-with region_col:
-    region = st.selectbox("지역", regions, key="baseline_region")
-options = [r for r in route_ids if region_of[r] == region]
-if st.session_state.baseline_route not in options:
-    st.session_state.baseline_route = options[0]
-with route_col:
-    rid = st.selectbox(f"노선 ({region})", options, key="baseline_route", format_func=label)
-with note_col:
-    st.caption("가상 배치 주소 · 실제 위치 아님")
+with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
+    page_title("노선 상세")
+    region = st.selectbox("지역", regions, key="baseline_region", width=120)
+    options = [r for r in route_ids if region_of[r] == region]
+    if st.session_state.baseline_route not in options:
+        st.session_state.baseline_route = options[0]
+    rid = st.selectbox(f"노선 ({region})", options, key="baseline_route", format_func=label, width=240)
+    st.caption("가상 배치 주소 · 실제 위치 아님", width="content")
 st.query_params["route"] = rid
 notice()
 

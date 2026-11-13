@@ -91,6 +91,15 @@ def test_route_page_r05_cards_constraints_and_notes():
     assert [(b.label, b.disabled) for b in at.button] == [("이 노선 시뮬레이션 · Phase 2", True)]
 
 
+def test_sidebar_app_name_above_menu():
+    # Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 메뉴를 숨기고, 앱 이름 → 메뉴 링크 → 앞으로 생길 메뉴 순으로 직접 그린다
+    sidebar = list(run_page(ROUTE_PAGE).sidebar.children.values())
+    assert "MilkRun Ops Lab" in sidebar[0].value and "밀크런 운영 개선 시뮬레이터" in sidebar[0].value
+    assert [(e.label, e.proto.page) for e in sidebar[1:3]] == [("운영 현황", "overview"),
+                                                               ("노선 상세", "route_management")]
+    assert "시뮬레이션 · Phase 2" in sidebar[3].value and "Solomon C101 앞 25곳" in sidebar[3].value
+
+
 def test_icons_survive_html_sanitizer():
     # st.html은 DOMPurify html 프로필로 거르므로 <svg>가 지워진다. 아이콘은 SVG 데이터 이미지로 넣는다
     html = "\n".join(h.value for h in run_page(ROUTE_PAGE, route="R05").html)
@@ -138,6 +147,6 @@ def test_overview_route_rows_in_order():
 
 
 def test_overview_links_open_each_route():
-    links = [(p.label, p.proto.page, p.proto.query_string) for p in run_page("pages/overview.py").get("page_link")]
+    links = [(p.label, p.proto.page, p.proto.query_string) for p in run_page("pages/overview.py").main.get("page_link")]
     assert links == [("노선 상세 보기 →", "route_management", "route=R04"),
                      ("노선 상세 보기 →", "route_management", "route=R05")] +                     [("상세 보기", "route_management", f"route=R0{i}") for i in range(1, 7)]
