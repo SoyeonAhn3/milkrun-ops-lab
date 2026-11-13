@@ -9,7 +9,7 @@ Milk-run planners need to know whether moving a supplier or dropping an underuse
 
 This is a portfolio/demo project. All data is a public benchmark with stated demo conditions, not real dispatch data, and all costs are expected values from a cost index.
 
-Current state: Phase 1 (analytics and current-state screens) is done. Two Streamlit screens (Overview, Route Management) show the baseline; their numbers come from DuckDB SQL and are cross-checked by tests against the Python calculation and the fixed files. There is no simulation screen yet.
+Current state: Phase 2 (core simulator) is done. Two Streamlit screens (Overview, Route Management) show the baseline; their numbers come from DuckDB SQL and are cross-checked by tests against the Python calculation and the fixed files. A third screen (Simulation) lets you move suppliers, take routes out of service and change demand, then re-solves the touched routes, validates the whole plan and compares it with the baseline. Saving scenarios and the AI panel are not built yet.
 
 ## Table of Contents
 - [How It Works](#how-it-works)
@@ -58,7 +58,7 @@ Fixed result at capacity 120: 6 routes, expected total cost 917.05. Moving the t
 | Python 3.12 | All calculation code and scripts | Versions in `requirements.txt` are pinned for 3.12 |
 | Google OR-Tools | Visit order of a single route under time windows | Handles time-window routing; results are re-validated by own code |
 | pytest | Hand-calculated examples, fixed-file checks, regeneration checks | Keeps the risk-area calculations (load, time, cost) under test |
-| DuckDB · pandas | Load the fixed files as in-memory tables and compute the screen KPIs in SQL | The same SQL can run on Phase 2 draft visits; cross-checked against Python |
+| DuckDB · pandas | Load the fixed files as in-memory tables and compute the screen KPIs in SQL | The same SQL also runs on simulated plans; cross-checked against Python |
 | Streamlit | Overview and Route Management screens, screen tests (`AppTest`) | Calculation stays in `core/`; pages only draw |
 | Plotly | Route map (coordinate plane) and visit timeline | Zoom/pan and hover details |
 
@@ -145,7 +145,7 @@ milkrun-ops-lab/
 
 ## Limitations
 
-- The screens only show the fixed baseline; there is no supplier-move or consolidation simulation screen and no AI yet
+- Simulated plans cannot be saved or exported yet, and there is no AI panel; when a route is taken out of service, its suppliers must be moved by hand (no automatic redistribution)
 - Benchmark data with demo conditions (capacity 120), not real dispatch data; distances and times are benchmark units
 - Addresses are virtual placements chosen by direction; the district bearings are approximations
 - OR-Tools runs a local search (greedy descent), so a route result is not proven optimal, and "no solution found" does not prove infeasibility

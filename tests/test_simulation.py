@@ -174,3 +174,10 @@ def test_nearest_supplier_and_empty_route(base):
     sid, dist = nearest_supplier(base, "S13", base.routes[4])  # R05
     assert sid in base.routes[4].supplier_ids and dist > 0
     assert nearest_supplier(base, "S13", RoutePlan("R05", "V05", ()))[0] is None
+
+
+def test_route_deltas_include_demand_only_change(base):
+    d = Draft().add(ChangeDemand("S01", 13), base).run(base)  # R01 적재 70 → 73
+    deltas = route_deltas(base, d.result)
+    assert [x.route_id for x in deltas] == ["R01"]
+    assert deltas[0].utilization == (pytest.approx(58.33, abs=0.01), pytest.approx(60.83, abs=0.01))

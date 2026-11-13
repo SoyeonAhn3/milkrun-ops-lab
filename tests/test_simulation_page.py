@@ -3,9 +3,15 @@ from pathlib import Path
 from streamlit.runtime.state.common import TESTING_KEY
 from streamlit.testing.v1 import AppTest
 
+from core.data_loader import load_rules
+from core.reassignment import ChangeDemand
+from core.simulation import load_simulation_base
+
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "app.py")
 SIM_PAGE = "pages/simulation.py"
+DEMO = ROOT / "data/demo"
+RULES = load_rules(ROOT / "data/config/operational_rules.json")
 
 
 def run_page(page=SIM_PAGE, route=None):
@@ -53,6 +59,8 @@ def test_edit_after_run_shows_stale_result_and_locks_save():
     assert "현재안 미검증" in text and "저장 잠김" in text and "이전 입력의 결과 · 현재안 미검증" in text
     assert "S01 물량 10 → 11" in text
     assert "절감" not in text
+    # 이전 입력의 결과에 검증 통과 문구를 붙이지 않는다(설계 2절 실패 조건)
+    assert "최적성 미보장" not in text and "비교 조건(이전 입력)" in text and "예상 현재안 미검증" in text
 
 
 def test_s2_and_s3_badges():
@@ -178,3 +186,22 @@ def test_stale_option_labels_from_browser_map_back_to_ids():
     at.run()
     assert not at.exception, at.exception
     assert at.selectbox(key="sim_from_route").value == "R04" and at.selectbox(key="move_target").value == "R05"
+
+
+def test_buttons_act_on_latest_draft_in_session():
+    # 다시 그리기가 끊기면 이전 화면에서 등록한 콜백이 불린다. 콜백은 그때의 Draft가 아니라 세션의 Draft를 써야 한다
+    at = run_page(route="R04")
+    click(at, "add_op")  # 첫 조작으로 실행 버튼을 켠다
+    draft = at.session_state["sim_draft"]
+    at.session_state["sim_draft"] = draft.add(ChangeDemand("S01", 11), load_simulation_base(DEMO, RULES))
+    text = page_text(click(at, "run"))
+    assert len(at.session_state["sim_draft"].operations) == 2 and "S01 물량 10 → 11" in text
+
+
+def test_demand_input_follows_preset_demand():
+    at = run_page()
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S15").run()
+    assert at.number_input(key="demand_value").value == 40
+    click(at, "preset_S3")  # S15 물량이 52가 된다
+    assert at.number_input(key="demand_value").value == 52

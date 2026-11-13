@@ -86,7 +86,7 @@ def test_plan_map_before_run_draws_baseline_paths_and_recolors_points(sim):
     base, after = sim
     fig = plan_map(base.suppliers, base.routes, after, False, RULES)
     lines = [t for t in fig.data if t.mode == "lines"]
-    assert [t.name for t in lines] == ["R01", "R02", "R03", "R04", "R05", "R06"]
+    assert [t.name for t in lines] == ["R01", "R02", "R03", "R04", "R06"]  # S1에서 R05는 운행 제외
     assert all(t.line.dash in (None, "solid") for t in lines)
     assert len(trace(fig, "업체").x) == 25
     assert point_color(fig, "S21") == ROUTE_COLORS["R06"] and point_color(fig, "S01") == ROUTE_COLORS["R01"]

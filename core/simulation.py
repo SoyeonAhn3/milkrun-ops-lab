@@ -138,7 +138,7 @@ class RouteDelta:
 
 
 def route_deltas(base: SimulationBase, result: RunResult) -> list[RouteDelta]:
-    """배정·순서·운행 여부가 Baseline과 다른 노선만, 노선 ID 순."""
+    """손댄 노선(배정·순서·운행 여부가 Baseline과 다르거나 다시 계산한 노선, 물량만 바꾼 노선 포함)만, 노선 ID 순."""
     if result.kpis is None:
         raise ValueError(f"no route KPIs for status {result.status}")
     before_plans = {r.route_id: r for r in base.routes}
@@ -146,7 +146,7 @@ def route_deltas(base: SimulationBase, result: RunResult) -> list[RouteDelta]:
     after = result.kpis[0].set_index("route_id")
     deltas = []
     for plan in result.replay.routes:
-        if plan == before_plans[plan.route_id]:
+        if plan == before_plans[plan.route_id] and plan.route_id not in result.replay.route_results:
             continue
         b = before.loc[plan.route_id]
         if not plan.active:

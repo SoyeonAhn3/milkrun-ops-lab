@@ -115,13 +115,21 @@ def describe(op) -> str:
     return f"{op.supplier_id} 물량 {base.suppliers[op.supplier_id].base_demand} → {op.new_demand}"
 
 
-# ---- 조작(버튼 콜백). 콜백은 화면을 그리기 전에 돌므로 아래 화면은 바뀐 Draft를 그린다 ----
+# ---- 조작(버튼 콜백). 콜백은 화면을 그리기 전에 돌므로 아래 화면은 바뀐 Draft를 그린다.
+# 다시 그리기가 끊기면 이전 화면의 콜백이 불리므로, 콜백은 그려 둔 draft가 아니라 세션의 Draft를 읽는다 ----
 def set_draft(new: Draft) -> None:
     st.session_state.sim_draft = new
+    if "demand_supplier" in st.session_state:  # 물량 입력은 고른 업체의 현재 물량을 따른다
+        st.session_state.demand_value = assign(base.routes, new.operations, base.suppliers).suppliers[
+            chosen("demand_supplier")].base_demand
+
+
+def session_draft() -> Draft:
+    return st.session_state.sim_draft
 
 
 def on_preset(name: str) -> None:
-    set_draft(apply_preset(name, base, st.session_state.sim_draft))
+    set_draft(apply_preset(name, base, session_draft()))
 
 
 def on_add() -> None:
@@ -132,7 +140,7 @@ def on_add() -> None:
         op = DeactivateRoute(chosen("deactivate_route"))
     else:
         op = ChangeDemand(chosen("demand_supplier"), int(s.demand_value))
-    set_draft(s.sim_draft.add(op, base))
+    set_draft(session_draft().add(op, base))
 
 
 def on_demand_supplier() -> None:
@@ -152,8 +160,8 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     for name in PRESETS:
         st.button(PRESET_LABELS[name], key=f"preset_{name}", on_click=on_preset, args=(name,))
     st.space("stretch")
-    st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(draft.undo()))
-    st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(draft.reset()))
+    st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().undo()))
+    st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().reset()))
     st.button("저장 · Phase 3", key="save", disabled=True)
 
 # ---- 위: 변경 작업 | 전체 경로도 | 노선 현황 ----
@@ -240,7 +248,7 @@ with route_col:
                f'<div style="margin-top:8px;color:{SUB_INK}">미배정 업체 {leftover}곳'
                + (" (운행 제외 노선에 남음)" if leftover else "") + "</div>")
     st.button("시뮬레이션 실행", key="run", type="primary", disabled=current or not draft.operations,
-              on_click=lambda: set_draft(draft.run(base)))
+              on_click=lambda: set_draft(session_draft().run(base)))
 
 # ---- 아래: 결과 ----
 st.divider()
@@ -249,7 +257,6 @@ if result is None:
     st.stop()
 if not current:
     st.warning("이전 입력의 결과 · 현재안 미검증. 시뮬레이션 실행을 다시 누르세요.")
-label = status_label(result.status) if current else STATUS_TEXT[result.status]
 replay = result.replay
 
 if result.kpis is None:
@@ -290,8 +297,8 @@ else:
           f"{c.after['overall_utilization_pct'] - c.before['overall_utilization_pct']:+.1f}%p"]],
         index=["기존", "예상", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
     resolved, new = risk_changes(base, result)
-    lines = [f"비교 조건: 업체별 수요 {'동일' if c.same_demand else '다름'} · 운영 규칙·비용 기준 기존과 같음"
-             f" · 검증 기존 통과 / 예상 {label}"]
+    lines = [f"비교 조건{'' if current else '(이전 입력)'}: 업체별 수요 {'동일' if c.same_demand else '다름'}"
+             f" · 운영 규칙·비용 기준 기존과 같음 · 검증 기존 통과 / 예상 {status_label(result.status) if current else STATUS_TEXT['DRAFT']}"]
     if c.demand_changes:
         lines.append("수요 조건이 다름: " + ", ".join(f"{sid} {old} → {new_}" for sid, old, new_ in c.demand_changes))
     if current and result.status == "VALIDATED":

@@ -138,7 +138,7 @@ def plan_map(suppliers: Mapping[str, Supplier], baseline: Sequence[RoutePlan], c
              computed: bool, rules: OperationRules, selected: str | None = None, target: str | None = None) -> go.Figure:
     """전체 노선 경로도. 업체 점은 현재 배정 노선 색이다.
 
-    computed=False(실행 전·현재안 미검증): Baseline 경로만 선으로 그린다. 미리보기 순서는 계산한 경로가 아니다.
+    computed=False(실행 전·현재안 미검증): 운행 노선의 Baseline 경로만 선으로 그린다. 미리보기 순서는 계산한 경로가 아니다.
     computed=True: 바뀐 노선은 기존(Baseline) 점선과 예상 실선을 겹치고, 운행 제외 노선은 기존 점선만 남긴다.
     """
     fc = (rules.fc_x, rules.fc_y)
@@ -152,7 +152,11 @@ def plan_map(suppliers: Mapping[str, Supplier], baseline: Sequence[RoutePlan], c
 
     for plan in current:
         rid, width = plan.route_id, 4 if plan.route_id == target else 2
-        if not computed or plan == before[rid]:
+        if not computed:
+            if plan.active:
+                path(before[rid], rid, None, width)
+            continue
+        if plan == before[rid]:
             path(before[rid], rid, None, width)
             continue
         path(before[rid], f"{rid} 기존", "dash", 1.5)
