@@ -16,8 +16,11 @@ def to_clock(t: float, rules: OperationRules) -> str:
 
 
 def to_duration(dt: float, rules: OperationRules) -> str:
-    hours, minutes = divmod(_minutes(dt, rules), 60)
-    return f"{hours}시간 {minutes}분" if hours else f"{minutes}분"
+    """시간 길이. 음수(마감·상차 시작 여유 초과)는 앞에 −를 붙인다."""
+    total = _minutes(abs(dt), rules)
+    hours, minutes = divmod(total, 60)
+    sign = "−" if dt < 0 and total else ""
+    return f"{sign}{hours}시간 {minutes}분" if hours else f"{sign}{minutes}분"
 
 
 def to_exact_duration(dt: float, rules: OperationRules) -> str:

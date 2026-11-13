@@ -41,3 +41,9 @@ def test_baseline_return_and_slack_display():
                 "R04": ("10:27", "5시간 51분"), "R05": ("14:29", "1시간 49분"), "R06": ("08:31", "7시간 47분")}
     assert {r["route_id"]: (to_clock(r["return_time"], RULES), to_duration(RULES.fc_deadline - r["return_time"], RULES))
             for r in baseline["routes"]} == expected
+
+
+def test_negative_duration_has_minus_sign():
+    assert to_duration(-24, RULES) == "−12분"
+    assert to_duration(-150, RULES) == "−1시간 15분"
+    assert to_duration(-0.4, RULES) == "0분"
