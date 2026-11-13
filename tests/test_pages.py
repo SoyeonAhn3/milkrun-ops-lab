@@ -85,26 +85,30 @@ def test_route_page_r05_cards_constraints_and_notes():
                    "차량은 06:07에 S23에 도착하지만 상차 가능 시간이 12:06부터라 6시간 0분을 기다립니다.",
                    "업체 한 곳 상차에는 45분이 걸립니다.",
                    "FC 복귀 (예상) 14:29 · FC 마감 16:18 · 마감 여유 1시간 49분 · 대기 합계 6시간 0분 · 상차 1곳당 45분",
-                   "시뮬레이션 · Phase 2", "시나리오 기록 · Phase 3", "Solomon C101 앞 25곳", "baseline-v1 · demo-v1 · cost-v1"):
+                   "시나리오 기록 · Phase 3", "Solomon C101 앞 25곳", "baseline-v1 · demo-v1 · cost-v1"):
         assert phrase in text, phrase
     assert (at.toggle[0].label, at.toggle[0].value) == ("주변 다른 노선 업체 보기", True)
-    assert [(b.label, b.disabled) for b in at.button] == [("이 노선 시뮬레이션 · Phase 2", True)]
+    assert not at.button and "시뮬레이션 · Phase 2" not in text
+    assert [(p.label, p.proto.page, p.proto.query_string) for p in at.main.get("page_link")] == [
+        ("이 노선 시뮬레이션", "simulation", "route=R05")]
 
 
 def test_sidebar_app_name_above_menu():
     # Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 메뉴를 숨기고, 앱 이름 → 메뉴 링크 → 앞으로 생길 메뉴 순으로 직접 그린다
     sidebar = list(run_page(ROUTE_PAGE).sidebar.children.values())
     assert "MilkRun Ops Lab" in sidebar[0].value and "밀크런 운영 개선 시뮬레이터" in sidebar[0].value
-    assert [(e.label, e.proto.page) for e in sidebar[1:3]] == [("운영 현황", "overview"),
-                                                               ("노선 상세", "route_management")]
-    assert "시뮬레이션 · Phase 2" in sidebar[3].value and "Solomon C101 앞 25곳" in sidebar[3].value
+    assert [(e.label, e.proto.page) for e in sidebar[1:4]] == [("운영 현황", "overview"),
+                                                               ("노선 상세", "route_management"),
+                                                               ("시뮬레이션", "simulation")]
+    assert "시나리오 기록 · Phase 3" in sidebar[4].value and "Solomon C101 앞 25곳" in sidebar[4].value
+    assert "시뮬레이션 · Phase 2" not in sidebar[4].value
 
 
 def test_icons_survive_html_sanitizer():
     # st.html은 DOMPurify html 프로필로 거르므로 <svg>가 지워진다. 아이콘은 SVG 데이터 이미지로 넣는다
     html = "\n".join(h.value for h in run_page(ROUTE_PAGE, route="R05").html)
     assert "<svg" not in html
-    assert html.count('src="data:image/svg+xml;base64,') >= 7   # Baseline 자물쇠, 저적재, 제약 4개, 메뉴 2개
+    assert html.count('src="data:image/svg+xml;base64,') >= 7   # Baseline 자물쇠, 저적재, 제약 4개, 예정 메뉴 1개
 
 
 ROWS = ["R01 서울 마포구 정상 58.3% · 70 5 42.42 142.42 14:33 1시간 45분",
@@ -137,7 +141,7 @@ def test_overview_cards_risks_and_notes():
                    "적재율 막대 기준: 저적재 50% 미만 · Capa 위험 90% 이상 · (예상) = 모델 계산값 · 시각은 가상 시각",
                    "R06의 50.0%는 저적재 기준(50% 미만)에 들지 않아 정상입니다."):
         assert phrase in text, phrase
-    assert [(b.label, b.disabled) for b in at.button] == [("시뮬레이션 시작 · Phase 2", True)]
+    assert not at.button and "시뮬레이션 시작 · Phase 2" not in text
 
 
 def test_overview_route_rows_in_order():
@@ -149,4 +153,4 @@ def test_overview_route_rows_in_order():
 def test_overview_links_open_each_route():
     links = [(p.label, p.proto.page, p.proto.query_string) for p in run_page("pages/overview.py").main.get("page_link")]
     assert links == [("노선 상세 보기 →", "route_management", "route=R04"),
-                     ("노선 상세 보기 →", "route_management", "route=R05")] +                     [("상세 보기", "route_management", f"route=R0{i}") for i in range(1, 7)]
+                     ("노선 상세 보기 →", "route_management", "route=R05")] +                     [("상세 보기", "route_management", f"route=R0{i}") for i in range(1, 7)] +                     [("시뮬레이션 시작", "simulation", "")]

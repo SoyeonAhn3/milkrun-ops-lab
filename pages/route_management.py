@@ -8,8 +8,8 @@ import streamlit as st
 from core.virtual_clock import to_clock, to_clock_range, to_duration
 from ui.baseline_data import load_baseline
 from ui.charts import route_map, route_timeline
-from ui.components import (CHECK, CROSS, FONT, INK, MUTED_INK, SUB_INK, kpi_cards, notice, page_title, route_statuses,
-                           section_header, sidebar, status_badges, svg_icon, unit)
+from ui.components import (CHECK, CROSS, FONT, INK, MUTED_INK, SIM_PAGE, SUB_INK, kpi_cards, notice, page_title,
+                           route_statuses, section_header, sidebar, status_badges, svg_icon, unit)
 
 report = load_baseline()
 sidebar(report.versions)
@@ -55,7 +55,7 @@ with head_col:
             f'<span style="font-size:14px;color:{MUTED_INK}">{route.sido} {route.sigungu} · 차량 {route.vehicle_id}'
             f' · 업체 {route.supplier_count}곳</span>{status_badges(route_statuses(route))}</div>')
 with button_col:
-    st.button("이 노선 시뮬레이션 · Phase 2", disabled=True)
+    st.page_link(SIM_PAGE, label="이 노선 시뮬레이션", query_params={"route": rid})
 
 kpi_cards([
     ("적재율", f"{route.utilization_pct:.1f}%", f"집하 {route.total_load} / 용량 {route.capacity}"),

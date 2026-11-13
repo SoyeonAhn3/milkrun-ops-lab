@@ -6,25 +6,16 @@ import streamlit as st
 
 from core.virtual_clock import to_clock, to_duration, to_exact_duration
 from ui.baseline_data import load_baseline
-from ui.components import (ACCENT, CAPACITY_RISK, DEADLINE_ALERT, FONT, INK, MUTED_INK, SUB_INK, UNDERLOADED, kpi_cards,
-                           notice, page_title, route_statuses, section_header, sidebar, status_badges)
+from ui.components import (CAPACITY_RISK, DEADLINE_ALERT, FONT, INK, MUTED_INK, SIM_PAGE, SUB_INK, UNDERLOADED, kpi_cards,
+                           load_bar, notice, page_title, route_statuses, section_header, sidebar, status_badges)
 
 ROUTE_PAGE = "pages/route_management.py"
-# 적재 구간 → (막대 바탕, 막대 색)
-BAR_COLORS = {"NORMAL": ("#dbe6f5", ACCENT), "CAPACITY_RISK": ("#f7dada", "#d03b3b"), "UNDERLOADED": ("#fcefcc", "#fab219")}
 TABLE_GRID = ("display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(96px,1fr) minmax(190px,2.3fr) "
               "repeat(5,minmax(64px,1fr));gap:10px;align-items:center;font-variant-numeric:tabular-nums")
 
 report = load_baseline()
 sidebar(report.versions)
 rules, plan, routes = report.rules, report.plan, report.routes
-
-
-def load_bar(route) -> str:
-    track, fill = BAR_COLORS[route.load_band]
-    return (f'<div style="flex:1 1 auto;height:8px;border-radius:999px;background:{track};overflow:hidden">'
-            f'<div style="height:8px;width:{min(route.utilization_pct, 100):.1f}%;border-radius:999px;'
-            f'background:{fill}"></div></div>')
 
 
 def html(body: str) -> None:
@@ -62,7 +53,7 @@ for col, (status, r) in zip(columns, risk_cards):
              f'<span style="font-size:13px;color:{MUTED_INK}">{r.sido} {r.sigungu}</span></div>'
              f'<div style="display:flex;align-items:baseline;gap:10px;font-size:26px">'
              f'<b>{r.route_id}</b><span style="font-weight:600">{r.utilization_pct:.1f}%</span></div>'
-             f'<div style="display:flex">{load_bar(r)}</div>'
+             f'<div style="display:flex">{load_bar(r.load_band, r.utilization_pct)}</div>'
              f'<p style="margin:0;font-size:13px;line-height:1.6;color:{SUB_INK}">{note}</p></div>')
         st.page_link(ROUTE_PAGE, label="노선 상세 보기 →", query_params={"route": r.route_id})
 if not has_deadline_card:
@@ -92,7 +83,7 @@ with st.container(border=True):
         left, right = st.columns([12, 1.4], vertical_alignment="center")
         cells = [f"<b>{r.route_id}</b> <span style=\"color:{MUTED_INK}\">{r.sido} {r.sigungu}</span>",
                  status_badges(route_statuses(routes.loc[r.Index])),
-                 f'<div style="display:flex;align-items:center;gap:10px">{load_bar(r)}<span style="width:96px;'
+                 f'<div style="display:flex;align-items:center;gap:10px">{load_bar(r.load_band, r.utilization_pct)}<span style="width:96px;'
                  f'white-space:nowrap">{r.utilization_pct:.1f}% <span style="color:{MUTED_INK}">· {r.total_load}</span>'
                  f'</span></div>',
                  f"{r.supplier_count}", f"{r.distance:.2f}", f"{r.route_cost:.2f}", to_clock(r.return_time, rules),
@@ -106,7 +97,7 @@ with st.container(border=True):
 
     button_col, note_col = st.columns([1.4, 4], vertical_alignment="center")
     with button_col:
-        st.button("시뮬레이션 시작 · Phase 2", disabled=True)
+        st.page_link(SIM_PAGE, label="시뮬레이션 시작")
     at_threshold = routes[routes.utilization_pct == rules.underload_below_pct]
     if len(at_threshold):
         with note_col:

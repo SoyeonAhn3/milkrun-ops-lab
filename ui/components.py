@@ -1,4 +1,4 @@
-"""두 화면이 함께 쓰는 제목·배지·안내 문구·KPI 카드·상태 이름. 색과 모양은 시안을 따른다."""
+"""여러 화면이 함께 쓰는 제목·배지·안내 문구·KPI 카드·적재율 막대·상태 이름. 색과 모양은 시안을 따른다."""
 import base64
 from typing import Sequence
 
@@ -15,6 +15,10 @@ NOTICE = ("공개 벤치마크(Solomon C101)를 가공한 가상 운영입니다
           "(1 시간 단위 = 30초). 모든 차량은 06:00에 FC를 출발한다고 가정합니다.")
 
 CAPACITY_RISK, UNDERLOADED, DEADLINE_ALERT, NORMAL = "Capa 위험", "저적재", "마감 임박", "정상"
+BASELINE_BADGE, DRAFT_BADGE = "현재 운영 · Baseline", "변경안 · 시뮬레이션"
+SIM_PAGE = "pages/simulation.py"
+# 적재 구간 → (막대 바탕, 막대 색)
+BAR_COLORS = {"NORMAL": ("#dbe6f5", ACCENT), "CAPACITY_RISK": ("#f7dada", "#d03b3b"), "UNDERLOADED": ("#fcefcc", "#fab219")}
 LOAD_BAND_STATUS = {"CAPACITY_RISK": CAPACITY_RISK, "UNDERLOADED": UNDERLOADED}
 
 
@@ -60,13 +64,13 @@ def status_badges(statuses: list[str]) -> str:
         for status in statuses for bg, fg, icon in [STATUS_STYLES[status]])
 
 
-def page_title(title: str) -> None:
+def page_title(title: str, badge: str = BASELINE_BADGE, icon: str = LOCK) -> None:
     """글자 폭만 차지해 가로 묶음 안에서 옆 요소가 바로 붙는다."""
     st.html(
         f'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-family:{FONT};color:{INK}">'
         f'<h1 style="margin:0;padding:0;font-size:28px;font-weight:700;letter-spacing:-0.02em">{title}</h1>'
         f'<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;'
-        f'background:#e7eef8;color:#1c4f8f;font-size:13px;font-weight:600">{svg_icon(LOCK, "#1c4f8f", 14)}현재 운영 · Baseline</span></div>', width="content")
+        f'background:#e7eef8;color:#1c4f8f;font-size:13px;font-weight:600">{svg_icon(icon, "#1c4f8f", 14)}{badge}</span></div>', width="content")
 
 
 def notice() -> None:
@@ -87,6 +91,14 @@ def kpi_cards(cards: Sequence[tuple[str, str, str]]) -> None:
         + "</div>")
 
 
+def load_bar(load_band: str, utilization_pct: float) -> str:
+    """적재율 막대. 100%를 넘으면 가득 찬 막대로 그린다."""
+    track, fill = BAR_COLORS[load_band]
+    return (f'<div style="flex:1 1 auto;height:8px;border-radius:999px;background:{track};overflow:hidden">'
+            f'<div style="height:8px;width:{min(utilization_pct, 100):.1f}%;border-radius:999px;'
+            f'background:{fill}"></div></div>')
+
+
 def unit(text: str) -> str:
     """KPI 값 뒤에 붙는 작은 단위 글자."""
     return f'<span style="font-size:13px;font-weight:500;color:{MUTED_INK}"> {text}</span>'
@@ -104,11 +116,11 @@ def sidebar(versions: Sequence[str]) -> None:
         f'<div style="font-size:12px">밀크런 운영 개선 시뮬레이터</div></div>')
     st.sidebar.page_link("pages/overview.py", label="운영 현황", icon=":material/dashboard:")
     st.sidebar.page_link("pages/route_management.py", label="노선 상세", icon=":material/route:")
+    st.sidebar.page_link(SIM_PAGE, label="시뮬레이션", icon=":material/science:")
     item = ('<div aria-disabled="true" style="display:flex;align-items:center;gap:10px;min-height:40px;'
             f'padding:0 8px;color:{DISABLED_INK};font-size:14px">{{icon}}{{label}}</div>')
     st.sidebar.html(
         f'<div style="font-family:{FONT}">'
-        + item.format(icon=svg_icon(FLASK, DISABLED_INK, 18), label="시뮬레이션 · Phase 2")
         + item.format(icon=svg_icon(CLOCK, DISABLED_INK, 18), label="시나리오 기록 · Phase 3")
         + f'<div style="margin-top:28px;padding:0 8px;font-size:12px;line-height:1.6;color:{MUTED_INK}">'
         f'데이터 기준<br>Solomon C101 앞 25곳<br>{" · ".join(versions)}</div></div>')

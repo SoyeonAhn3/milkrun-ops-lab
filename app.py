@@ -9,5 +9,6 @@ st.set_page_config(page_title="MilkRun Ops Lab", layout="wide")
 pg = st.navigation([
     st.Page("pages/overview.py", title="운영 현황", default=True),
     st.Page("pages/route_management.py", title="노선 상세"),
+    st.Page("pages/simulation.py", title="시뮬레이션"),
 ], position="hidden")
 pg.run()
