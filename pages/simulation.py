@@ -11,8 +11,8 @@ import streamlit as st
 
 from core.analytics import load_band, utilization_pct
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
-from core.simulation import (PRESETS, Draft, apply_preset, compare, moved_suppliers, nearest_supplier, risk_changes,
-                             route_deltas)
+from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
+                             risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
 from ui.baseline_data import load_simulation_base
 from ui.charts import plan_map, route_timeline
@@ -183,11 +183,11 @@ with edit_col:
         selected = st.selectbox("업체", plans[source].supplier_ids, key="move_supplier", format_func=supplier_label)
         target = st.selectbox("대상 노선", [rid for rid in active_ids if rid != source], key="move_target",
                               format_func=target_label)
-        if selected is not None and target is not None:
+        if target is not None:
             near, dist = nearest_supplier(base, selected, plans[target])
             where = f"{target}의 가장 가까운 업체({near})" if near else f"{target}에 업체가 없어 FC"
             st.caption(f"{selected}에서 {where}까지 거리 {dist:.2f} · 실행 전 가늠값")
-        ready = selected is not None and target is not None
+        ready = target is not None
     elif kind == "노선 운행 제외":
         target = st.selectbox("운행 제외할 노선", active_ids, key="deactivate_route", format_func=route_label)
         if target is not None and plans[target].supplier_ids:
@@ -291,10 +291,8 @@ else:
           f"{c.before['overall_utilization_pct']:.1f}%"],
          [f"{c.after['vehicles_used']}", f"{c.after['total_distance']:.2f}", f"{c.after['total_cost']:.2f}",
           f"{c.after['overall_utilization_pct']:.1f}%"],
-         [f"{c.after['vehicles_used'] - c.before['vehicles_used']:+d}",
-          f"{c.after['total_distance'] - c.before['total_distance']:+.2f}",
-          f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)",
-          f"{c.after['overall_utilization_pct'] - c.before['overall_utilization_pct']:+.1f}%p"]],
+         [f"{c.diff('vehicles_used'):+d}", f"{c.diff('total_distance'):+.2f}",
+          f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)", f"{c.diff('overall_utilization_pct'):+.1f}%p"]],
         index=["기존", "예상", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
     resolved, new = risk_changes(base, result)
     lines = [f"비교 조건{'' if current else '(이전 입력)'}: 업체별 수요 {'동일' if c.same_demand else '다름'}"
@@ -346,15 +344,13 @@ with timeline_tab:
 
 with change_tab:
     moves = moved_suppliers(base.routes, replay.routes)
-    demand_changes = [(sid, base.suppliers[sid].base_demand, s.base_demand) for sid, s in sorted(replay.suppliers.items())
-                      if s.base_demand != base.suppliers[sid].base_demand]
     order_lines = [f"{r.route_id}: {' → '.join(before_plans[r.route_id].supplier_ids)}  ⇒  "
                    + ("운행 제외" if not r.active else " → ".join(r.supplier_ids) or "업체 없음")
                    for r in replay.routes if r != before_plans[r.route_id]]
     html_block(
         "<b>노선을 옮긴 업체</b><br>" + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in moves) or "없음")
         + "<br><br><b>물량을 바꾼 업체</b><br>"
-        + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in demand_changes) or "없음")
+        + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in demand_changes(base, replay.suppliers)) or "없음")
         + "<br><br><b>방문 순서 (기존 ⇒ 예상)</b><br>" + ("<br>".join(order_lines) or "변화 없음"))
 
 with check_tab:
@@ -374,11 +370,9 @@ with check_tab:
         lines.append(f'<span style="color:{MUTED_INK}">V04 상차 소요·V05 이동·대기는 시각 계산식으로 보장됩니다.</span>')
     if result.kpis is not None:
         lines.append("<br><b>노선별 FC 마감 여유 · 가장 작은 상차 시작 여유</b>")
-        stops = result.kpis[1]
         for r in result.kpis[0].itertuples():
-            slack = stops[stops.route_id == r.route_id].pickup_start_slack
-            pickup = to_duration(slack.min(), rules) if len(slack) else "-"
-            negative = r.fc_slack < 0 or (len(slack) and slack.min() < 0)
+            pickup = "-" if pd.isna(r.min_pickup_slack) else to_duration(r.min_pickup_slack, rules)  # 방문 없는 노선
+            negative = r.fc_slack < 0 or r.min_pickup_slack < 0
             lines.append(f'<span style="color:{RED if negative else INK}">{r.route_id} · FC 마감 여유 '
                          f'{to_duration(r.fc_slack, rules)} · 상차 시작 여유 {pickup}</span>')
     html_block("<br>".join(lines))

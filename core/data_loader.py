@@ -84,14 +84,18 @@ def parse_solomon(path: Path, n_customers: int = 25) -> tuple[Depot, list[Suppli
     return depot, suppliers
 
 
+def read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def load_rules(path: Path) -> OperationRules:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path)
     data["capacity_candidates"] = tuple(data["capacity_candidates"])
     return OperationRules(**data)
 
 
 def load_address_candidates(path: Path) -> list[AddressCandidate]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path)
     return [AddressCandidate(**c) for c in data["candidates"]]
 
 

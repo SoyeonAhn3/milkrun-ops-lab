@@ -80,7 +80,7 @@ def test_baseline_db_tables_follow_data_dictionary():
     assert [con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES] == [25, 6, 1, 25]
 
 
-def test_route_kpis_match_python_and_stored_file(report, stored, schedules):
+def test_route_kpis_match_python_and_stored_file(report, stored, schedules, suppliers):
     rows = report.routes.set_index("route_id")
     assert list(rows.index) == list(ADDRESSES)
     for r in stored["routes"]:
@@ -95,6 +95,8 @@ def test_route_kpis_match_python_and_stored_file(report, stored, schedules):
         assert row.fc_slack == pytest.approx(RULES.fc_deadline - s.return_time, abs=TIMES)
         assert row.duration == pytest.approx(s.return_time - RULES.departure_time, abs=TIMES)
         assert row.wait_total == pytest.approx(sum(t.service_start - t.arrival for t in s.stops), abs=TIMES)
+        assert row.min_pickup_slack == pytest.approx(
+            min(suppliers[t.supplier_id].pickup_due - t.service_start for t in s.stops), abs=TIMES)
         assert not row.deadline_alert   # Baseline에는 마감 임박 노선이 없다
         for key in ("utilization_pct", "distance", "route_cost", "return_time"):
             assert row[key] == pytest.approx(r[key], abs=TIMES)
@@ -201,6 +203,7 @@ def test_plan_kpis_counts_active_route_with_no_stops(suppliers):
     routes, _, plan = plan_kpis(replay.routes, replay.check.schedules, replay.suppliers, DEMO, RULES)
     r05 = routes.set_index("route_id").loc["R05"]
     assert (r05.supplier_count, r05.total_load, r05.distance, r05.route_cost) == (0, 0, 0, 100)
+    assert math.isnan(r05.min_pickup_slack)  # 방문이 없으면 상차 시작 여유도 없다
     assert plan["vehicles_used"] == 6 and plan["total_cost"] == pytest.approx(893.1603, abs=1e-3)
 
 

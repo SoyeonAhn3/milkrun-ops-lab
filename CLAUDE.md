@@ -32,14 +32,14 @@
 - `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
 - `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·가상 시각 표시 설정·동선 확인 필요 배수(`detour_alert_ratio`, 표시용)·버전. 키 이름이 `OperationRules` 필드 이름이다
 - `data/config/virtual_addresses.json`: FC 가상 위치(서울 영등포구)와 시군구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
-- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
+- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), JSON 파일 읽기(`read_json`, UTF-8: 운영 규칙·주소 후보·고정 데모 파일이 모두 쓴다), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
 - `core/virtual_clock.py`: 시간 단위를 가상 시각 글자로(`to_clock`, `to_duration`, `to_exact_duration`, `to_clock_range`). 음수 길이는 `−12분`. 06:00 시작·1 시간 단위 = 30초, 분 단위 사사오입(0.5분 올림), 기준값은 초까지. 표시만 하고 계산·저장은 시간 단위
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09와 V11(운행 노선 업체 최소 3곳) 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
-- `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`). SQL은 방문 표 이름을 받고(`kpi_frames`), 시뮬레이션 계획은 같은 SQL을 메모리 DB `draft_stops`로 돌린다(`plan_kpis`). 업체 0곳 운행 노선도 1행
+- `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`). SQL은 방문 표 이름을 받고(`kpi_frames`), 시뮬레이션 계획은 같은 SQL을 메모리 DB `draft_stops`로 돌린다(`plan_kpis`). 업체 0곳 운행 노선도 1행. 노선 행에 가장 작은 상차 시작 여유 `min_pickup_slack`(방문 없으면 NULL)
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체·물량 묶음별 캐시, 물량만 바꾼 솔버 `with_suppliers`가 캐시 공유). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`, `ChangeDemand`를 차례로 적용(`assign`: 솔버 없는 배정·물량, 잘못된 조작은 `ValueError`)하고 손댄 노선만 다시 계산한 뒤 전체 검증(`apply_operations` → `ReplayResult`). 고정 파일 조작 읽기 `operation_from_json`
 - `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
-- `core/simulation.py`: 시뮬레이션 계산. `load_simulation_base`(Baseline 계획·업체·솔버·KPI), `Draft`(조작 목록 + revision + 마지막 결과: add/undo/reset/run, status, can_save), 상태 판정 `decide_status`, Baseline 비교 `compare`, 손댄 노선 전후 `route_deltas`(동선 확인 필요), 위험 변화 `risk_changes`, 가까운 업체 거리 `nearest_supplier`, 옮긴 업체 `moved_suppliers`, 예시 사례 S1~S3(`scenario_targets`는 데모 스크립트와 공유, `apply_preset`)
+- `core/simulation.py`: 시뮬레이션 계산. `load_simulation_base`(Baseline 계획·업체·솔버·KPI), `Draft`(조작 목록 + revision + 마지막 결과: add/undo/reset/run, status, can_save), 상태 판정 `decide_status`, Baseline 비교 `compare`(`Comparison.diff`: 예상 − 기존), 물량 바꾼 업체 `demand_changes`(경로 KPI 없는 결과에도), 손댄 노선 전후 `route_deltas`(동선 확인 필요), 위험 변화 `risk_changes`, 가까운 업체 거리 `nearest_supplier`, 옮긴 업체 `moved_suppliers`, 예시 사례 S1~S3(`scenario_targets`는 데모 스크립트와 공유, `apply_preset`)
 - `app.py`: Streamlit 진입점. `st.navigation`에 화면(운영 현황(기본), 노선 상세, 시뮬레이션)을 등록하고 고른 화면을 실행한다. 기본 메뉴는 숨기고(`position="hidden"`) 메뉴 링크는 공통 사이드바가 그린다. 실행은 저장소 루트에서 `streamlit run app.py`
 - `.streamlit/config.toml`: 테마(밝은 바탕, 강조색 `#256abf`, 글꼴 Noto Sans KR)
 - `ui/baseline_data.py`: `load_baseline()` — `st.cache_data`로 캐시한 `BaselineReport`. 시나리오 인자 없는 유일한 Baseline 입구이고 호출마다 복사본을 준다. 시뮬레이션 고정 입력 `load_simulation_base()`는 솔버 캐시를 세션 사이에 나누려고 `st.cache_resource` 하나
@@ -57,12 +57,12 @@
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 동선 확인 필요 배수, 한글 주소 CSV 왕복
 - `tests/test_virtual_clock.py`: 사사오입, 시간 길이·기준값·범위 표기, 음수 길이, 반올림이 순서를 뒤집지 않음, Baseline 6노선 복귀·마감 여유 표기
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09·V11 통과·실패
-- `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율, SQL = Python = 고정 파일 교차 검증, 위반·경계 판정(손계산 폴더), Draft KPI(`plan_kpis`) = Python·업체 0곳 운행 노선·바뀐 물량
+- `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율, SQL = Python = 고정 파일 교차 검증, 위반·경계 판정(손계산 폴더), Draft KPI(`plan_kpis`) = Python·업체 0곳 운행 노선·바뀐 물량, 노선별 최소 상차 시작 여유 = Python
 - `tests/test_routing.py`: 시간창이 강제하는 순서, 용량 초과 불가능, 해 없음, 정수화 반올림 방지, 독립 검증, 캐시(물량 구분)
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 물량 변경 재계산·용량 초과, 잘못된 조작 거부, 고정 파일 조작 읽기
 - `tests/test_charts.py`: 경로도 번호 = 방문 순서, 자동 확대 범위·축 비율, 다른 노선 업체 켜고 끄기, 타임라인 막대 = 저장된 방문 시각, 대기 없는 노선에 빈 대기 막대 없음, 전체 경로도(실행 전 기존 경로·점 색, 실행 뒤 기존 점선·예상 실선, 강조)
 - `tests/test_pages.py`: AppTest 화면 테스트. Baseline 캐시 복사본, 운영 현황 첫 화면·KPI·위험 카드·표 행 순서·노선 링크, 노선 상세 기본 R01·지역 전환·잘못된 주소창 값·6노선 렌더·R05 업체 표와 문구, 사이드바 앱 이름이 메뉴 위·시뮬레이션 링크, 현황 화면의 시뮬레이션 링크, 아이콘이 HTML 필터를 통과
-- `tests/test_simulation.py`: S1 재현·Undo V11·V09, S2 해 미발견·S3 불가능, 손댄 노선만 재계산·누적 재계산, revision과 저장 잠김, 초기화, 수요 비교 조건, 옮긴 업체, 솔버 예외 ERROR, Baseline 불변, 비용 검산, 노선 전후(물량만 바꾼 노선 포함)·동선 확인 필요, 위험 변화, 가까운 업체
+- `tests/test_simulation.py`: S1 재현·Undo V11·V09, S2 해 미발견·S3 불가능, 손댄 노선만 재계산·누적 재계산, revision과 저장 잠김, 초기화, 수요 비교 조건, 해 없는 결과의 물량 변화, 비교 차이, 옮긴 업체, 솔버 예외 ERROR, Baseline 불변, 비용 검산, 노선 전후(물량만 바꾼 노선 포함)·동선 확인 필요, 위험 변화, 가까운 업체
 - `tests/test_simulation_page.py`: AppTest 시뮬레이션 화면. Draft 배지, S1·S2·S3 버튼, 재편집 뒤 미검증·저장 잠김, Undo V11, 가능한 조작만 선택지, 비워진 출발 노선, 주소창 출발 노선, 현황 화면 불변, 화면 이동 뒤 Draft 유지, 선택지 정보·거리 가늠값, 노선 전후·위험·기존/예상 문구, 경로도·타임라인, 빠진 업체 취소선, 예전 선택지 글자 → ID, 이전 결과에 검증 통과 문구 없음, 버튼이 세션의 최신 Draft로 동작, 물량 입력이 사례 물량을 따름
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
 - `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S3 불가능

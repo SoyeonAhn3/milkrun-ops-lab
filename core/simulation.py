@@ -5,7 +5,6 @@
 캐시가 다시 쓴다. 조작·Undo·초기화는 모두 revision을 올리고, 실행 결과는 만든 revision과 같을 때만 현재안의
 상태가 된다.
 """
-import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -14,7 +13,7 @@ import pandas as pd
 
 from core.analytics import BaselineReport, baseline_report, load_band, plan_kpis, utilization_pct
 from core.constraint_validator import RoutePlan, distance
-from core.data_loader import OperationRules, Supplier, load_suppliers_csv
+from core.data_loader import OperationRules, Supplier, load_suppliers_csv, read_json
 from core.reassignment import (ChangeDemand, MoveSupplier, Operation, ReplayResult, apply_operations, assign,
                                operation_from_json)
 from core.route_optimizer import RouteSolver
@@ -34,12 +33,8 @@ class SimulationBase:
     solver: RouteSolver
 
 
-def _read_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBase:
-    stored = _read_json(demo_dir / "baseline_routes.json")
+    stored = read_json(demo_dir / "baseline_routes.json")
     routes = tuple(RoutePlan(r["route_id"], r["vehicle_id"], tuple(s["supplier_id"] for s in r["stops"]), r["active"])
                    for r in stored["routes"])
     suppliers = load_suppliers_csv(demo_dir / "suppliers.csv")
@@ -108,19 +103,31 @@ class Comparison:
     demand_changes: tuple[tuple[str, int, int], ...]  # (업체, Baseline 물량, 현재안 물량)
     before: dict  # Baseline PLAN_KPIS_SQL 행
     after: dict  # 현재안 PLAN_KPIS_SQL 행
-    cost_diff: float
-    cost_pct: float
+
+    def diff(self, key: str) -> float:
+        """현재안 − Baseline(PLAN_KPIS_SQL 열)."""
+        return self.after[key] - self.before[key]
+
+    @property
+    def cost_diff(self) -> float:
+        return self.diff("total_cost")
+
+    @property
+    def cost_pct(self) -> float:
+        return self.cost_diff * 100 / self.before["total_cost"]
+
+
+def demand_changes(base: SimulationBase, suppliers: Mapping[str, Supplier]) -> tuple[tuple[str, int, int], ...]:
+    """(업체, Baseline 물량, 현재안 물량), 업체 ID 순. 경로 KPI가 없는 결과에도 쓴다."""
+    return tuple((sid, base.suppliers[sid].base_demand, s.base_demand) for sid, s in sorted(suppliers.items())
+                 if s.base_demand != base.suppliers[sid].base_demand)
 
 
 def compare(base: SimulationBase, result: RunResult) -> Comparison:
     if result.kpis is None:
         raise ValueError(f"no route KPIs for status {result.status}")
-    changes = tuple((sid, base.suppliers[sid].base_demand, s.base_demand)
-                    for sid, s in sorted(result.replay.suppliers.items())
-                    if s.base_demand != base.suppliers[sid].base_demand)
-    before, after = base.baseline.plan, result.kpis[2]
-    diff = after["total_cost"] - before["total_cost"]
-    return Comparison(not changes, changes, before, after, diff, diff * 100 / before["total_cost"])
+    changes = demand_changes(base, result.replay.suppliers)
+    return Comparison(not changes, changes, base.baseline.plan, result.kpis[2])
 
 
 @dataclass(frozen=True)
@@ -210,7 +217,7 @@ def scenario_targets(routes: Sequence[RoutePlan], suppliers: Mapping[str, Suppli
 
 def preset_operations(name: str, base: SimulationBase) -> tuple[Operation, ...]:
     if name == "S1":
-        return tuple(operation_from_json(o) for o in _read_json(base.demo_dir / "known_improvement.json")["operations"])
+        return tuple(operation_from_json(o) for o in read_json(base.demo_dir / "known_improvement.json")["operations"])
     sid, risk, target = scenario_targets(base.routes, base.suppliers, base.capacity, base.rules)
     if name == "S2":
         return (MoveSupplier(sid, risk, target),)

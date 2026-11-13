@@ -8,8 +8,8 @@ from core.data_loader import load_rules
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
 from core.route_optimizer import RouteSolver
 from core.constraint_validator import RoutePlan
-from core.simulation import (Draft, apply_preset, compare, load_simulation_base, moved_suppliers, nearest_supplier,
-                            risk_changes, route_deltas)
+from core.simulation import (Draft, apply_preset, compare, demand_changes, load_simulation_base, moved_suppliers,
+                             nearest_supplier, risk_changes, route_deltas)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo"
@@ -181,3 +181,16 @@ def test_route_deltas_include_demand_only_change(base):
     deltas = route_deltas(base, d.result)
     assert [x.route_id for x in deltas] == ["R01"]
     assert deltas[0].utilization == (pytest.approx(58.33, abs=0.01), pytest.approx(60.83, abs=0.01))
+
+
+def test_demand_changes_work_without_route_kpis(base):
+    d = apply_preset("S3", base, Draft())  # R04 불가능 → 경로 KPI 없음
+    assert d.result.kpis is None and demand_changes(base, d.result.replay.suppliers) == (("S15", 40, 52),)
+
+
+def test_comparison_diff_is_after_minus_before(base):
+    c = compare(base, apply_preset("S1", base, Draft()).result)
+    assert c.diff("vehicles_used") == -1
+    assert c.diff("total_distance") == pytest.approx(293.1603 - 317.0504, abs=1e-3)
+    assert c.diff("overall_utilization_pct") == pytest.approx(c.after["overall_utilization_pct"] - 460 * 100 / 720)
+    assert c.cost_diff == c.diff("total_cost") and c.cost_pct == pytest.approx(-13.51, abs=0.01)

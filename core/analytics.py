@@ -1,5 +1,4 @@
 """적재율 구간과 비용(cost-v1), DuckDB 운영 KPI. 같은 SQL로 Baseline과 시뮬레이션 Draft의 KPI를 낸다."""
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
@@ -8,7 +7,7 @@ import duckdb
 import pandas as pd
 
 from core.constraint_validator import RoutePlan, RouteSchedule
-from core.data_loader import OperationRules, Supplier, load_suppliers_csv
+from core.data_loader import OperationRules, Supplier, load_suppliers_csv, read_json
 
 
 def utilization_pct(load: int, capacity: int) -> float:
@@ -44,6 +43,7 @@ STOP_COLUMNS = ("route_id", "seq", "supplier_id", "arrival", "service_start", "d
 # vehicles에 있는 노선(= 운행 노선) 1행. 거리는 좌표로 계산(이동시간 = 거리), 방문 시각은 저장값을 쓴다.
 # 방문이 없는 운행 노선도 고정비가 드는 0곳 노선으로 1행이 된다. {stops}는 방문 표 이름.
 # 노선 주소는 업체 주소가 하나일 때만 채운다(시뮬레이션에서 다른 지역 업체가 들어오면 NULL).
+# min_pickup_slack은 업체별 상차 시작 여유(상차 가능 끝 − 상차 시작) 중 가장 작은 값, 방문이 없으면 NULL.
 ROUTE_KPIS_SQL = """
 WITH visits AS (
     SELECT b.route_id, b.seq, b.arrival, b.service_start, b.departure, b.load_after_pickup,
@@ -67,7 +67,8 @@ per_route AS (
            sum(leg) + max(back) AS distance,
            max(departure + back) AS return_time,
            sum(service_start - arrival) AS wait_total,
-           bool_and(service_start <= pickup_due) AS pickup_ok
+           bool_and(service_start <= pickup_due) AS pickup_ok,
+           min(pickup_due - service_start) AS min_pickup_slack
     FROM visits
     GROUP BY route_id
 ),
@@ -76,7 +77,7 @@ route_rows AS (
            coalesce(r.supplier_count, 0) AS supplier_count, coalesce(r.total_load, 0)::BIGINT AS total_load,
            coalesce(r.max_load, 0) AS max_load, coalesce(r.distance, 0.0) AS distance,
            coalesce(r.return_time, c.departure_time) AS return_time, coalesce(r.wait_total, 0.0) AS wait_total,
-           coalesce(r.pickup_ok, true) AS pickup_ok
+           coalesce(r.pickup_ok, true) AS pickup_ok, r.min_pickup_slack
     FROM vehicles v
     LEFT JOIN per_route r USING (route_id)
     CROSS JOIN operation_config c
@@ -90,7 +91,7 @@ SELECT r.route_id, v.vehicle_id, r.sido, r.sigungu, r.supplier_count, r.total_lo
        v.fixed_cost + distance_cost AS route_cost,
        r.return_time, c.fc_deadline - r.return_time AS fc_slack,
        fc_slack <= c.deadline_slack_alert AS deadline_alert,
-       r.return_time - c.departure_time AS duration, r.wait_total,
+       r.return_time - c.departure_time AS duration, r.wait_total, r.min_pickup_slack,
        r.max_load <= v.capacity AS load_ok, r.pickup_ok,
        r.return_time <= c.fc_deadline AS deadline_ok, duration <= c.max_duration AS duration_ok
 FROM route_rows r
@@ -139,13 +140,9 @@ class BaselineReport:
     plan: dict[str, float]
 
 
-def _read_baseline_routes(demo_dir: Path) -> dict:
-    return json.loads((demo_dir / "baseline_routes.json").read_text(encoding="utf-8"))
-
-
 def open_baseline_db(demo_dir: Path, rules: OperationRules) -> duckdb.DuckDBPyConnection:
     """고정 파일로 메모리 DB를 만든다. 테이블 이름과 열은 기획서 §3.4를 따른다."""
-    stops = [{"route_id": r["route_id"], **stop} for r in _read_baseline_routes(demo_dir)["routes"] for stop in r["stops"]]
+    stops = [{"route_id": r["route_id"], **stop} for r in read_json(demo_dir / "baseline_routes.json")["routes"] for stop in r["stops"]]
     tables = {
         "suppliers": pd.DataFrame(load_suppliers_csv(demo_dir / "suppliers.csv").values()),
         "vehicles": pd.read_csv(demo_dir / "vehicles.csv", encoding="utf-8"),
@@ -185,7 +182,7 @@ def plan_kpis(routes: Sequence[RoutePlan], schedules: Mapping[str, RouteSchedule
 
 
 def baseline_report(demo_dir: Path, rules: OperationRules) -> BaselineReport:
-    stored = _read_baseline_routes(demo_dir)
+    stored = read_json(demo_dir / "baseline_routes.json")
     with open_baseline_db(demo_dir, rules) as con:
         routes, stops, plan = kpi_frames(con, "baseline_stops")
     return BaselineReport(
