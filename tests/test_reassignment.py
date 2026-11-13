@@ -13,7 +13,7 @@ def solver(make_rules):
     """FC (0,0). S01·S02는 동쪽, S03·S04는 북쪽. 수요 10, 시간창 넉넉함, 용량 100."""
     sup = {sid: Supplier(sid, x, y, 10, 0, 1000, 0)
            for sid, x, y in [("S01", 10, 0), ("S02", 12, 0), ("S03", 0, 10), ("S04", 0, 12)]}
-    return RouteSolver(sup, 100, make_rules(fc_deadline=1000, max_duration=1000))
+    return RouteSolver(sup, 100, make_rules(fc_deadline=1000, max_duration=1000, min_suppliers_per_route=1))
 
 
 def test_move_recomputes_only_source_and_target(solver):

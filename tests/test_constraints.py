@@ -63,7 +63,7 @@ def test_v01_missing_and_duplicate(hand_suppliers, make_rules):
 
 def test_v07_too_many_routes_and_shared_vehicle(hand_suppliers, make_rules):
     routes = [RoutePlan("R01", "V01", ("A",)), RoutePlan("R02", "V01", ("B",))]
-    check = validate_plan(routes, hand_suppliers, 7, make_rules(max_active_routes=1))
+    check = validate_plan(routes, hand_suppliers, 7, make_rules(max_active_routes=1, min_suppliers_per_route=1))
     assert [v.code for v in check.violations] == ["V07", "V07"]
 
 
@@ -76,6 +76,17 @@ def test_v09_inactive_route_with_suppliers(hand_suppliers, make_rules):
 
 def test_validate_plan_returns_only_active_schedules(hand_suppliers, make_rules):
     routes = [RoutePlan("R01", "V01", ("A", "B")), RoutePlan("R02", "V02", (), active=False)]
-    check = validate_plan(routes, hand_suppliers, 7, make_rules())
+    check = validate_plan(routes, hand_suppliers, 7, make_rules(min_suppliers_per_route=1))
     assert check.passed
     assert set(check.schedules) == {"R01"}
+
+
+def test_v11_active_route_needs_minimum_suppliers(hand_suppliers, make_rules):
+    routes = [RoutePlan("R01", "V01", ("A", "B")), RoutePlan("R02", "V02", ())]
+    check = validate_plan(routes, hand_suppliers, 7, make_rules(min_suppliers_per_route=2))
+    assert [(v.code, v.route_id) for v in check.violations] == [("V11", "R02")]
+
+
+def test_v11_ignores_inactive_routes_and_passes_at_minimum(hand_suppliers, make_rules):
+    routes = [RoutePlan("R01", "V01", ("A", "B")), RoutePlan("R02", "V02", (), active=False)]
+    assert validate_plan(routes, hand_suppliers, 7, make_rules(min_suppliers_per_route=2)).passed

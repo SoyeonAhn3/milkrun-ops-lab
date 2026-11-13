@@ -1,4 +1,4 @@
-"""솔버와 독립된 경로 시간·적재 재구성과 필수 제약 V01~V09 검증.
+"""솔버와 독립된 경로 시간·적재 재구성과 필수 제약 V01~V09, V11 검증.
 
 이동시간 = 유클리드 거리(rules.distance_time_rule). V04(상차 시간)와 V05(이동·대기 누락 없음)는
 reconstruct_route의 계산식 자체로 보장되므로 별도 검사가 없다. V10은 Stage 2에서 다룬다.
@@ -127,6 +127,10 @@ def validate_plan(routes: Sequence[RoutePlan], suppliers: Mapping[str, Supplier]
         if not r.active and r.supplier_ids:
             violations.append(Violation("V09", r.route_id, None,
                                         f"{len(r.supplier_ids)} suppliers on inactive route"))
+    for r in active:
+        if len(r.supplier_ids) < rules.min_suppliers_per_route:
+            violations.append(Violation("V11", r.route_id, None,
+                                        f"{len(r.supplier_ids)} suppliers < {rules.min_suppliers_per_route}"))
 
     schedules = {}
     for r in active:
