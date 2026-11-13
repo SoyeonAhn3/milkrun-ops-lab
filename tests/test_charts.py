@@ -96,9 +96,9 @@ def test_plan_map_after_run_overlays_dashed_baseline_for_changed_routes(sim):
     base, after = sim
     fig = plan_map(base.suppliers, base.routes, after, True, RULES)
     names = [t.name for t in fig.data if t.mode == "lines"]
-    assert "R06 Baseline" in names and "R06" in names and "R05 Baseline" in names and "R05" not in names
-    assert names.count("R01") == 1 and "R01 Baseline" not in names
-    assert trace(fig, "R06 Baseline").line.dash == "dash"
+    assert "R06 기존" in names and "R06" in names and "R05 기존" in names and "R05" not in names
+    assert names.count("R01") == 1 and "R01 기존" not in names
+    assert trace(fig, "R06 기존").line.dash == "dash"
     r06 = trace(fig, "R06")
     assert list(zip(r06.x[1:-1], r06.y[1:-1])) == [(base.suppliers[s].x, base.suppliers[s].y)
                                                    for s in after[5].supplier_ids]

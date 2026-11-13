@@ -136,6 +136,8 @@ def test_s1_shows_route_deltas_risks_and_detour():
     for phrase in ("해소된 위험", "R05 저적재", "새로 생긴 위험", "R06 Capa 위험", "동선 확인 필요", "1.13배", "운행 제외"):
         assert phrase in text, phrase
     assert "rev" not in text
+    # 시뮬레이션 화면은 기존·예상으로 부른다(Baseline·현재안 대신)
+    assert "점선 기존 · 실선 예상" in text and "기존 ⇒ 예상" in text and "Baseline" not in text
 
 
 def test_map_and_timelines_render():

@@ -205,8 +205,8 @@ computed = current and result.kpis is not None
 shown = result.replay.routes if computed else preview.routes  # 실행 뒤에는 계산한 방문 순서
 
 with map_col:
-    section_header("전체 경로도", "" if computed else "선은 Baseline 경로 · 점 색은 현재 배정",
-                   "점선 Baseline · 실선 현재안" if computed else "실행하면 바뀐 노선의 새 경로가 그려집니다")
+    section_header("전체 경로도", "" if computed else "선은 기존 경로 · 점 색은 현재 배정",
+                   "점선 기존 · 실선 예상" if computed else "실행하면 바뀐 노선의 새 경로가 그려집니다")
     st.plotly_chart(plan_map(preview.suppliers, base.routes, shown, computed, rules, selected, target),
                     width="stretch", config={"displayModeBar": False, "scrollZoom": True})
 
@@ -273,8 +273,8 @@ else:
             f"({d.duration_ratio:.2f}배) · FC 복귀 {to_clock(d.return_time[0], rules)} → "
             f"{to_clock(d.return_time[1], rules)} ({signed_duration(d.return_time[1] - d.return_time[0])}) · "
             f"적재율 {d.utilization[0]:.1f}% → {d.utilization[1]:.1f}%")
-    html_block("<br>".join(lines) or "Baseline과 달라진 노선이 없습니다.")
-    st.caption(f"동선 확인 필요: 노선 거리나 운행 시간이 Baseline의 {rules.detour_alert_ratio:g}배 이상. "
+    html_block("<br>".join(lines) or "기존과 달라진 노선이 없습니다.")
+    st.caption(f"동선 확인 필요: 노선 거리나 운행 시간이 기존의 {rules.detour_alert_ratio:g}배 이상. "
                "검증 결과와 저장 가능 여부는 바꾸지 않는 표시입니다.")
 
     section_header("전체 비교")
@@ -288,10 +288,10 @@ else:
           f"{c.after['total_distance'] - c.before['total_distance']:+.2f}",
           f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)",
           f"{c.after['overall_utilization_pct'] - c.before['overall_utilization_pct']:+.1f}%p"]],
-        index=["Baseline", "현재안", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
+        index=["기존", "예상", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
     resolved, new = risk_changes(base, result)
-    lines = [f"비교 조건: 업체별 수요 {'동일' if c.same_demand else '다름'} · 운영 규칙·비용 기준 Baseline과 같음"
-             f" · 검증 Baseline 통과 / 현재안 {label}"]
+    lines = [f"비교 조건: 업체별 수요 {'동일' if c.same_demand else '다름'} · 운영 규칙·비용 기준 기존과 같음"
+             f" · 검증 기존 통과 / 예상 {label}"]
     if c.demand_changes:
         lines.append("수요 조건이 다름: " + ", ".join(f"{sid} {old} → {new_}" for sid, old, new_ in c.demand_changes))
     if current and result.status == "VALIDATED":
@@ -325,7 +325,7 @@ with timeline_tab:
         after_routes = result.kpis[0].set_index("route_id")
         for d in deltas:
             if not d.active:
-                st.caption(f"{d.route_id}는 운행 제외되어 현재안 타임라인이 없습니다.")
+                st.caption(f"{d.route_id}는 운행 제외되어 예상 타임라인이 없습니다.")
                 continue
             left, right = st.columns(2, gap="medium")
             with left:
@@ -348,7 +348,7 @@ with change_tab:
         "<b>노선을 옮긴 업체</b><br>" + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in moves) or "없음")
         + "<br><br><b>물량을 바꾼 업체</b><br>"
         + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in demand_changes) or "없음")
-        + "<br><br><b>방문 순서 (Baseline ⇒ 현재안)</b><br>" + ("<br>".join(order_lines) or "변화 없음"))
+        + "<br><br><b>방문 순서 (기존 ⇒ 예상)</b><br>" + ("<br>".join(order_lines) or "변화 없음"))
 
 with check_tab:
     lines = ["<b>손댄 노선의 방문 순서 계산</b>"]
