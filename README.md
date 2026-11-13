@@ -100,15 +100,16 @@ Run the screens (from the repository root). The first screen is Overview:
 ```text
 milkrun-ops-lab/
 ├── app.py                     # Streamlit entry point (menu)
-├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management)
+├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management), simulation.py (Simulation Studio)
 ├── ui/                        # baseline cache, shared screen parts, Plotly charts
 ├── core/                      # calculation, no UI
 │   ├── data_loader.py         # raw benchmark, rules, supplier CSV
-│   ├── constraint_validator.py# independent time/load reconstruction, V01–V09
+│   ├── constraint_validator.py# independent time/load reconstruction, V01–V09 and V11
 │   ├── analytics.py           # utilization bands, cost-v1, DuckDB tables and KPI SQL
 │   ├── virtual_clock.py       # time units → virtual clock text
 │   ├── route_optimizer.py     # OR-Tools single-route solver
-│   ├── reassignment.py        # replay supplier moves / route deactivation
+│   ├── reassignment.py        # replay supplier moves / route deactivation / demand changes
+│   ├── simulation.py          # draft, status decision, before/after comparison, presets S1–S3
 │   └── baseline_generator.py  # sector baseline search, improvement search, addresses
 ├── scripts/build_demo_data.py # builds data/demo/
 ├── data/
@@ -125,9 +126,10 @@ milkrun-ops-lab/
 
 | Document | Content |
 |----------|---------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.4: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.5: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
 | `docs/phases/phase-0.md` | Phase 0 record: capacity comparison, selected baseline, improvement case, S2/S3 results, decisions |
 | `docs/phases/phase-1.md` | Phase 1 record: DuckDB tables, SQL KPIs and cross-checks, virtual clock rule, screen layout, decisions |
+| `docs/phases/phase-2.md` | Phase 2 record: operation-replay draft, status decision, draft KPI SQL, verified numbers (S1–S3), simulation screen, decisions |
 
 ## Current Status
 
@@ -136,7 +138,7 @@ milkrun-ops-lab/
 |-------|--------|-------------|
 | Phase 0 — Data and operating rules | ✅ Done | Fixed 6-route baseline and verified 6 → 5 consolidation (−13.5% expected cost), reproducible by script and tests |
 | Phase 1 — Analytics and current-state screens | ✅ Done | DuckDB KPIs, Overview and Route Management screens for the baseline |
-| Phase 2 — Core simulator | 📋 Planned | Draft/Undo, supplier moves and demand changes, route recalculation, validation and before/after comparison |
+| Phase 2 — Core simulator | ✅ Done | Draft/Undo, supplier moves and demand changes, route recalculation, validation and before/after comparison |
 | Phase 3 — Comparison and AI | 📋 Planned | Scenario history with saved copies and export, AI Analyst panel with guardrails |
 | Phase 4 — Demo deployment | 📋 Planned | Streamlit Community Cloud demo with secrets and request limits |
 <!-- phase-status:end -->

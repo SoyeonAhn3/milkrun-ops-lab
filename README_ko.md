@@ -100,15 +100,16 @@ python -m venv %USERPROFILE%\.venvs\milkrun-ops-lab
 ```text
 milkrun-ops-lab/
 ├── app.py                     # Streamlit 진입점(메뉴)
-├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세)
+├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세), simulation.py(시뮬레이션)
 ├── ui/                        # Baseline 캐시, 공통 화면 요소, Plotly 차트
 ├── core/                      # 계산 코드, 화면 없음
 │   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 업체 CSV
-│   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09
+│   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09와 V11
 │   ├── analytics.py           # 적재율 구간, cost-v1, DuckDB 테이블과 KPI SQL
 │   ├── virtual_clock.py       # 시간 단위 → 가상 시각 표기
 │   ├── route_optimizer.py     # OR-Tools 단일 노선 계산
-│   ├── reassignment.py        # 업체 이동·노선 운행 제외 재생
+│   ├── reassignment.py        # 업체 이동·노선 운행 제외·물량 변경 재생
+│   ├── simulation.py          # Draft, 상태 판정, 기존 대비 비교, 예시 사례 S1~S3
 │   └── baseline_generator.py  # 부채꼴 Baseline 탐색, 개선 사례 탐색, 주소
 ├── scripts/build_demo_data.py # data/demo/ 생성
 ├── data/
@@ -125,9 +126,10 @@ milkrun-ops-lab/
 
 | 문서 | 내용 |
 |------|------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.4: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.5: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
 | `docs/phases/phase-0.md` | Phase 0 기록: 용량 비교, 선택 Baseline, 개선 사례, S2·S3 결과, 결정 사항 |
 | `docs/phases/phase-1.md` | Phase 1 기록: DuckDB 테이블·SQL KPI와 교차 검증, 가상 시각 규칙, 화면 구성, 결정 사항 |
+| `docs/phases/phase-2.md` | Phase 2 기록: 조작 목록 재생 Draft, 상태 판정, Draft KPI SQL, 확인한 숫자(S1~S3), 시뮬레이션 화면, 결정 사항 |
 
 ## 현재 상태
 
@@ -136,7 +138,7 @@ milkrun-ops-lab/
 |-------|--------|-------------|
 | Phase 0 — 데이터·운영 규칙 확정 | ✅ 완료 | 고정 6노선 Baseline과 검증된 6 → 5 통합 사례(예상 비용 −13.5%), 스크립트·테스트로 재현 |
 | Phase 1 — 분석과 현황 화면 | ✅ 완료 | DuckDB KPI, Baseline 전용 Overview·Route Management 화면 |
-| Phase 2 — 핵심 시뮬레이터 | 📋 예정 | Draft/Undo, 업체 이동·물량 변경, 노선 재계산·검증, Before/After 비교 |
+| Phase 2 — 핵심 시뮬레이터 | ✅ 완료 | Draft/Undo, 업체 이동·물량 변경, 노선 재계산·검증, Before/After 비교 |
 | Phase 3 — 비교 및 AI | 📋 예정 | 저장 복사본·내보내기가 있는 Scenario History, 가드레일을 갖춘 AI Analyst 패널 |
 | Phase 4 — 데모 배포 | 📋 예정 | Secrets·요청 제한을 갖춘 Streamlit Community Cloud 데모 |
 <!-- phase-status:end -->
