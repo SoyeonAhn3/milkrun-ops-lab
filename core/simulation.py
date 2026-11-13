@@ -123,6 +123,71 @@ def compare(base: SimulationBase, result: RunResult) -> Comparison:
     return Comparison(not changes, changes, before, after, diff, diff * 100 / before["total_cost"])
 
 
+@dataclass(frozen=True)
+class RouteDelta:
+    """손댄 노선 하나의 (Baseline, 현재안). 운행 제외면 현재안 값은 0이고 비율은 None."""
+    route_id: str
+    active: bool
+    distance: tuple[float, float]
+    duration: tuple[float, float]
+    return_time: tuple[float, float]
+    utilization: tuple[float, float]
+    distance_ratio: float | None
+    duration_ratio: float | None
+    detour: bool  # 거리나 운행 시간이 rules.detour_alert_ratio 배 이상
+
+
+def route_deltas(base: SimulationBase, result: RunResult) -> list[RouteDelta]:
+    """배정·순서·운행 여부가 Baseline과 다른 노선만, 노선 ID 순."""
+    if result.kpis is None:
+        raise ValueError(f"no route KPIs for status {result.status}")
+    before_plans = {r.route_id: r for r in base.routes}
+    before = base.baseline.routes.set_index("route_id")
+    after = result.kpis[0].set_index("route_id")
+    deltas = []
+    for plan in result.replay.routes:
+        if plan == before_plans[plan.route_id]:
+            continue
+        b = before.loc[plan.route_id]
+        if not plan.active:
+            deltas.append(RouteDelta(plan.route_id, False, (b.distance, 0.0), (b.duration, 0.0),
+                                     (b.return_time, 0.0), (b.utilization_pct, 0.0), None, None, False))
+            continue
+        a = after.loc[plan.route_id]
+        distance_ratio, duration_ratio = a.distance / b.distance, a.duration / b.duration
+        deltas.append(RouteDelta(
+            plan.route_id, True, (b.distance, a.distance), (b.duration, a.duration), (b.return_time, a.return_time),
+            (b.utilization_pct, a.utilization_pct), distance_ratio, duration_ratio,
+            max(distance_ratio, duration_ratio) >= base.rules.detour_alert_ratio))
+    return sorted(deltas, key=lambda d: d.route_id)
+
+
+ROUTE_RISKS = ("CAPACITY_RISK", "UNDERLOADED", "DEADLINE_ALERT")
+
+
+def route_risks(routes: pd.DataFrame) -> set[tuple[str, str]]:
+    """ROUTE_KPIS_SQL 행에서 (노선, 위험). 운영 현황 위험 카드와 같은 규칙."""
+    risks = {(r.route_id, r.load_band) for r in routes.itertuples() if r.load_band in ROUTE_RISKS}
+    return risks | {(r.route_id, "DEADLINE_ALERT") for r in routes.itertuples() if r.deadline_alert}
+
+
+def risk_changes(base: SimulationBase, result: RunResult) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """(해소된 위험, 새로 생긴 위험). 운행 제외한 노선의 위험은 해소로 센다."""
+    if result.kpis is None:
+        raise ValueError(f"no route KPIs for status {result.status}")
+    before, after = route_risks(base.baseline.routes), route_risks(result.kpis[0])
+    return sorted(before - after), sorted(after - before)
+
+
+def nearest_supplier(base: SimulationBase, supplier_id: str, route: RoutePlan) -> tuple[str | None, float]:
+    """실행 전 가늠값: 대상 노선 업체 중 가장 가까운 업체와 거리. 노선에 업체가 없으면 (None, FC까지 거리)."""
+    s = base.suppliers[supplier_id]
+    if not route.supplier_ids:
+        return None, distance((s.x, s.y), (base.rules.fc_x, base.rules.fc_y))
+    d, sid = min((distance((s.x, s.y), (base.suppliers[o].x, base.suppliers[o].y)), o) for o in route.supplier_ids)
+    return sid, d
+
+
 def moved_suppliers(before: Sequence[RoutePlan], after: Sequence[RoutePlan]) -> list[tuple[str, str, str]]:
     """(업체, 이전 노선, 새 노선). 옮겼다가 되돌린 업체는 없다."""
     old = {sid: r.route_id for r in before for sid in r.supplier_ids}

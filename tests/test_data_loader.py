@@ -44,3 +44,7 @@ def test_suppliers_csv_round_trip_keeps_korean_addresses(tmp_path):
     write_suppliers_csv([s], tmp_path / "suppliers.csv")
     assert "마포구" in (tmp_path / "suppliers.csv").read_bytes().decode("utf-8")
     assert load_suppliers_csv(tmp_path / "suppliers.csv") == {"S01": s}
+
+
+def test_rules_have_detour_alert_ratio():
+    assert load_rules(ROOT / "data/config/operational_rules.json").detour_alert_ratio == 1.5

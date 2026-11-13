@@ -41,6 +41,7 @@ class OperationRules:
     underload_below_pct: float
     capacity_risk_from_pct: float
     deadline_slack_alert: float
+    detour_alert_ratio: float  # 시뮬레이션: 노선 거리·운행 시간이 이 배수 이상 늘면 동선 확인 경고
     display_clock_start: str
     display_seconds_per_time_unit: float
     capacity_candidates: tuple[int, ...]

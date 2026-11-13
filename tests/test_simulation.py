@@ -7,7 +7,9 @@ import pytest
 from core.data_loader import load_rules
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
 from core.route_optimizer import RouteSolver
-from core.simulation import Draft, apply_preset, compare, load_simulation_base, moved_suppliers
+from core.constraint_validator import RoutePlan
+from core.simulation import (Draft, apply_preset, compare, load_simulation_base, moved_suppliers, nearest_supplier,
+                            risk_changes, route_deltas)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo"
@@ -143,3 +145,32 @@ def test_simulation_leaves_baseline_untouched(base):
 def test_cost_is_fixed_plus_distance(base):
     plan = apply_preset("S1", base, Draft()).result.kpis[2]
     assert plan["total_cost"] == pytest.approx(plan["fixed_cost_total"] + plan["distance_cost_total"], abs=1e-9)
+
+
+def test_route_deltas_show_detour_for_s13_into_r05(base):
+    d = Draft().add(MoveSupplier("S13", "R04", "R05"), base).run(base)
+    deltas = {x.route_id: x for x in route_deltas(base, d.result)}
+    assert set(deltas) == {"R04", "R05"}
+    assert deltas["R05"].distance_ratio == pytest.approx(66.88 / 28.20, abs=0.01) and deltas["R05"].detour
+    assert not deltas["R04"].detour and deltas["R04"].utilization == (pytest.approx(100.0), pytest.approx(75.0))
+
+
+def test_route_deltas_flag_s1_duration_and_deactivated_route(base):
+    deltas = {x.route_id: x for x in route_deltas(base, apply_preset("S1", base, Draft()).result)}
+    assert set(deltas) == {"R05", "R06"}
+    assert deltas["R06"].distance_ratio == pytest.approx(1.13, abs=0.01)
+    assert deltas["R06"].duration_ratio > 3 and deltas["R06"].detour
+    assert not deltas["R05"].active and deltas["R05"].distance_ratio is None and not deltas["R05"].detour
+
+
+def test_risk_changes_for_s1_and_s13(base):
+    assert risk_changes(base, apply_preset("S1", base, Draft()).result) == (
+        [("R05", "UNDERLOADED")], [("R06", "CAPACITY_RISK")])
+    d = Draft().add(MoveSupplier("S13", "R04", "R05"), base).run(base)
+    assert risk_changes(base, d.result) == ([("R04", "CAPACITY_RISK"), ("R05", "UNDERLOADED")], [])
+
+
+def test_nearest_supplier_and_empty_route(base):
+    sid, dist = nearest_supplier(base, "S13", base.routes[4])  # R05
+    assert sid in base.routes[4].supplier_ids and dist > 0
+    assert nearest_supplier(base, "S13", RoutePlan("R05", "V05", ()))[0] is None
