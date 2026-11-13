@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from streamlit.runtime.state.common import TESTING_KEY
 from streamlit.testing.v1 import AppTest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,3 +149,30 @@ def test_removed_supplier_stays_struck_through():
     at.selectbox(key="move_target").set_value("R05").run()
     html = "\n".join(h.value for h in click(at, "add_op").html)
     assert "line-through" in html and "(S13)" in html
+
+
+def send_label(at, key, label):
+    """브라우저처럼 선택 상자 값을 보이는 글자 그대로 보낸다(지금 선택지에 없는 예전 글자도)."""
+    box = at.selectbox(key=key)
+    box.options.append(label)
+    at.session_state[TESTING_KEY][box.id] = lambda _value: label
+
+
+def test_stale_option_labels_from_browser_map_back_to_ids():
+    # 물량·적재율이 바뀌면 브라우저가 들고 있던 예전 글자가 새 선택지에 없어 Streamlit은 그 글자를 그대로
+    # 값으로 준다(selectbox deserialize). 화면은 그 값을 ID로 되돌려 써야 한다
+    at = run_page(route="R04")
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S23").run()
+    at.number_input(key="demand_value").set_value(20).run()
+    click(at, "add_op")
+    send_label(at, "demand_supplier", "S23 · 물량 10")
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key="demand_supplier").value == "S23"
+    at.radio(key="op_kind").set_value("업체 재배정").run()
+    send_label(at, "sim_from_route", "R04 · 서울 강서구 · 99.9% Capa 위험")
+    send_label(at, "move_target", "R05 · 경기 김포시 · 여유 1")
+    at.run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key="sim_from_route").value == "R04" and at.selectbox(key="move_target").value == "R05"

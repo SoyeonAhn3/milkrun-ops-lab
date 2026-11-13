@@ -90,6 +90,19 @@ def supplier_label(sid: str) -> str:
     return f"{sid} · 물량 {preview.suppliers[sid].base_demand}"
 
 
+def chosen(key: str):
+    """선택 상자의 ID. 브라우저는 값을 보이는 글자로 보내는데, 물량·적재율·여유가 바뀌면 예전 글자가 새 선택지에
+    없어 Streamlit이 그 글자를 그대로 값으로 준다. 선택지 글자는 ID로 시작하므로 ID로 되돌린다."""
+    value = st.session_state.get(key)
+    return value.split(" · ")[0] if isinstance(value, str) else value
+
+
+def restore_ids(*keys: str) -> None:
+    for key in keys:
+        if key in st.session_state:
+            st.session_state[key] = chosen(key)
+
+
 def signed_duration(dt: float) -> str:
     return ("+" if dt > 0 else "") + to_duration(dt, rules)
 
@@ -114,16 +127,16 @@ def on_preset(name: str) -> None:
 def on_add() -> None:
     s = st.session_state
     if s.op_kind == "업체 재배정":
-        op = MoveSupplier(s.move_supplier, s.sim_from_route, s.move_target)
+        op = MoveSupplier(chosen("move_supplier"), chosen("sim_from_route"), chosen("move_target"))
     elif s.op_kind == "노선 운행 제외":
-        op = DeactivateRoute(s.deactivate_route)
+        op = DeactivateRoute(chosen("deactivate_route"))
     else:
-        op = ChangeDemand(s.demand_supplier, int(s.demand_value))
+        op = ChangeDemand(chosen("demand_supplier"), int(s.demand_value))
     set_draft(s.sim_draft.add(op, base))
 
 
 def on_demand_supplier() -> None:
-    st.session_state.demand_value = preview.suppliers[st.session_state.demand_supplier].base_demand
+    st.session_state.demand_value = preview.suppliers[chosen("demand_supplier")].base_demand
 
 
 # ---- 맨 위 줄 ----
@@ -147,6 +160,7 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small"):
 edit_col, map_col, route_col = st.columns([1, 1.8, 1.2], gap="medium")
 active_ids = [r.route_id for r in preview.routes if r.active]
 selected = target = None
+restore_ids("sim_from_route", "move_supplier", "move_target", "deactivate_route", "demand_supplier")
 
 with edit_col:
     section_header("변경 작업")
@@ -245,7 +259,7 @@ if result.kpis is None:
                              for rid, r in replay.route_results.items() if r.status != "FOUND"))
 else:
     deltas = route_deltas(base, result)
-    section_header("손댄 노선 전후", "Baseline → 현재안 (예상)")
+    section_header("손댄 노선 전후", "기존 → 예상")
     lines = []
     for d in deltas:
         if not d.active:
@@ -315,11 +329,11 @@ with timeline_tab:
                 continue
             left, right = st.columns(2, gap="medium")
             with left:
-                section_header(f"{d.route_id} · Baseline")
+                section_header(f"{d.route_id} · 기존")
                 st.plotly_chart(route_timeline(base.baseline.stops, baseline_routes.loc[d.route_id], rules),
                                 width="stretch", config={"displayModeBar": False})
             with right:
-                section_header(f"{d.route_id} · 현재안 (예상)")
+                section_header(f"{d.route_id} · 예상")
                 st.plotly_chart(route_timeline(result.kpis[1], after_routes.loc[d.route_id], rules),
                                 width="stretch", config={"displayModeBar": False})
 
