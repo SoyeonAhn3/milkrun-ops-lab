@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 
 from core.analytics import (baseline_report, load_band, open_baseline_db, overall_utilization_pct, plan_cost,
-                            route_cost, utilization_pct)
-from core.constraint_validator import reconstruct_route, validate_route
+                            plan_kpis, route_cost, utilization_pct)
+from core.constraint_validator import RoutePlan, reconstruct_route, validate_route
+from core.reassignment import ChangeDemand, apply_operations, operation_from_json
+from core.route_optimizer import RouteSolver
 from core.data_loader import Supplier, load_rules, load_suppliers_csv, write_suppliers_csv
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,3 +169,45 @@ def test_sql_flags_violations_and_boundaries_like_validator(tmp_path, hand_suppl
     assert (rows.loc["R02", "fc_slack"], bool(rows.loc["R02", "deadline_alert"])) == (15, True)   # 기준값 포함
     assert rows.loc["R03", "load_band"] == "UNDERLOADED"
     assert (report.plan["missing_suppliers"], report.plan["duplicate_suppliers"]) == (1, 2)
+
+
+def stored_plans():
+    stored = json.loads((DEMO / "baseline_routes.json").read_text(encoding="utf-8"))
+    return [RoutePlan(r["route_id"], r["vehicle_id"], tuple(s["supplier_id"] for s in r["stops"]), r["active"])
+            for r in stored["routes"]]
+
+
+def replay_known(suppliers, count=None):
+    improvement = json.loads((DEMO / "known_improvement.json").read_text(encoding="utf-8"))
+    ops = [operation_from_json(o) for o in improvement["operations"]][:count]
+    return apply_operations(stored_plans(), ops, RouteSolver(suppliers, 120, RULES))
+
+
+def test_plan_kpis_match_python_for_known_improvement(suppliers):
+    replay = replay_known(suppliers)
+    routes, stops, plan = plan_kpis(replay.routes, replay.check.schedules, replay.suppliers, DEMO, RULES)
+    assert list(routes.route_id) == ["R01", "R02", "R03", "R04", "R06"]
+    assert plan["vehicles_used"] == 5
+    assert plan["total_cost"] == pytest.approx(plan_cost(replay.check.schedules.values(), RULES), abs=1e-6)
+    assert plan["total_cost"] == pytest.approx(793.1603, abs=1e-3)
+    assert plan["overall_utilization_pct"] == pytest.approx(
+        overall_utilization_pct(replay.check.schedules.values(), 120), abs=1e-9)
+    assert plan["missing_suppliers"] == 0 and plan["duplicate_suppliers"] == 0
+    assert list(stops[stops.route_id == "R06"].supplier_id) == list(replay.routes[5].supplier_ids)
+
+
+def test_plan_kpis_counts_active_route_with_no_stops(suppliers):
+    replay = replay_known(suppliers, count=3)  # 업체 이동 3개만, R05는 운행 중 0곳
+    routes, _, plan = plan_kpis(replay.routes, replay.check.schedules, replay.suppliers, DEMO, RULES)
+    r05 = routes.set_index("route_id").loc["R05"]
+    assert (r05.supplier_count, r05.total_load, r05.distance, r05.route_cost) == (0, 0, 0, 100)
+    assert plan["vehicles_used"] == 6 and plan["total_cost"] == pytest.approx(893.1603, abs=1e-3)
+
+
+def test_plan_kpis_use_changed_demand(suppliers):
+    replay = apply_operations(stored_plans(), [ChangeDemand("S15", 52)], RouteSolver(suppliers, 120, RULES))
+    plans = list(replay.routes)
+    schedules = {p.route_id: reconstruct_route(p.route_id, p.supplier_ids, replay.suppliers, RULES) for p in plans}
+    routes, _, _ = plan_kpis(plans, schedules, replay.suppliers, DEMO, RULES)
+    r04 = routes.set_index("route_id").loc["R04"]
+    assert (r04.total_load, r04.utilization_pct, bool(r04.load_ok)) == (132, pytest.approx(110.0), False)
