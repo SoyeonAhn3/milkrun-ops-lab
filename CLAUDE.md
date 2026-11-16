@@ -10,8 +10,8 @@
 - `ui/`: 여러 화면이 함께 쓰는 Baseline 데이터 캐시, 공통 화면 요소, 차트, (Phase 3) AI 패널
 - `ai/`: AI Analyst, 도구, 프롬프트. 숫자는 도구가 돌려준 `core/` 계산 결과만 쓴다
 - `data/raw/`: 내려받은 원본 데이터. 고치지 않는다
-- `data/demo/`: 원본에서 가공한 데모 데이터, 고정한 Baseline과 개선 성공 사례
-- `data/config/`: 운영 규칙과 위험 임계값, 가상 주소 후보
+- `data/demo/`: 원본에서 가공한 데모 데이터. 시도마다 폴더 하나(`data/demo/<시도 key>/`)에 고정한 Baseline과 개선 성공 사례
+- `data/config/`: 운영 규칙과 위험 임계값, 시도 정의(가상 주소 후보 포함)
 - `scripts/`: 데모 데이터를 만드는 스크립트
 - `tests/`: pytest 테스트
 - `.superpowers/`: Stage 진행 중의 설계 문서(`specs/`)와 구현 계획(`plans/`). Git에 넣지 않고 Stage가 끝나면 지운다. 남길 결정은 Phase 완료 기록에 옮긴다
@@ -32,8 +32,7 @@
 - `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
 - `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·가상 시각 표시 설정·동선 확인 필요 배수(`detour_alert_ratio`, 표시용)·버전. 키 이름이 `OperationRules` 필드 이름이다
 - `data/config/sido.json`: 시도 3곳(서울·경기·경남) 정의. key(데이터 폴더 이름), 이름, 원본 고객 번호, 노선 번호 시작, FC 시·구(가상), 시·구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
-- `data/config/virtual_addresses.json`: FC 가상 위치(서울 영등포구)와 시군구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
-- `core/data_loader.py`: 원본 Solomon 파싱(고객 100곳, 고객 n → `Sn`, `supplier_id`), 시도 정의 읽기(`load_sidos` → `Sido`)와 시도 업체 거르기(`sido_suppliers`), JSON 파일 읽기(`read_json`, UTF-8: 운영 규칙·주소 후보·고정 데모 파일이 모두 쓴다), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
+- `core/data_loader.py`: 원본 Solomon 파싱(고객 100곳, 고객 n → `Sn`, `supplier_id`), 시도 정의 읽기(`load_sidos` → `Sido`)와 시도 업체 거르기(`sido_suppliers`), JSON 파일 읽기(`read_json`, UTF-8: 운영 규칙·시도 정의·고정 데모 파일이 모두 쓴다), 운영 규칙 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
 - `core/virtual_clock.py`: 시간 단위를 가상 시각 글자로(`to_clock`, `to_duration`, `to_exact_duration`, `to_clock_range`). 음수 길이는 `−12분`. 06:00 시작·1 시간 단위 = 30초, 분 단위 사사오입(0.5분 올림), 기준값은 초까지. 표시만 하고 계산·저장은 시간 단위
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09와 V11(운행 노선 업체 최소 3곳) 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
 - `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`). SQL은 방문 표 이름을 받고(`kpi_frames`), 시뮬레이션 계획은 같은 SQL을 메모리 DB `draft_stops`로 돌린다(`plan_kpis`). 업체 0곳 운행 노선도 1행. 노선 행에 가장 작은 상차 시작 여유 `min_pickup_slack`(방문 없으면 NULL)
@@ -43,17 +42,17 @@
 - `core/simulation.py`: 시뮬레이션 계산. `load_simulation_base`(Baseline 계획·업체·솔버·KPI·예시 사례 조작 `presets`), `Draft`(조작 목록 + revision + 마지막 결과: add/undo/reset/run, status, can_save), 상태 판정 `decide_status`, Baseline 비교 `compare`(`Comparison.diff`: 예상 − 기존), 물량 바꾼 업체 `demand_changes`(경로 KPI 없는 결과에도), 손댄 노선 전후 `route_deltas`(동선 확인 필요), 위험 변화 `risk_changes`, 가까운 업체 거리 `nearest_supplier`, 옮긴 업체 `moved_suppliers`, 예시 사례 S1~S3(`scenario_targets`: Capa 위험 노선 업체의 이동을 가까운 순으로 시험해 처음 해 미발견이 S2, 물량 +30%가 용량을 넘는 첫 업체가 S3, 없으면 `ScenarioNotFound`. 데모 스크립트와 공유, `apply_preset`)
 - `app.py`: Streamlit 진입점. `st.navigation`에 화면(운영 현황(기본), 노선 상세, 시뮬레이션)을 등록하고 고른 화면을 실행한다. 기본 메뉴는 숨기고(`position="hidden"`) 메뉴 링크는 공통 사이드바가 그린다. 실행은 저장소 루트에서 `streamlit run app.py`
 - `.streamlit/config.toml`: 테마(밝은 바탕, 강조색 `#256abf`, 글꼴 Noto Sans KR)
-- `ui/baseline_data.py`: `load_baseline()` — `st.cache_data`로 캐시한 `BaselineReport`. 시나리오 인자 없는 유일한 Baseline 입구이고 호출마다 복사본을 준다. 시뮬레이션 고정 입력 `load_simulation_base()`는 솔버 캐시를 세션 사이에 나누려고 `st.cache_resource` 하나
+- `ui/baseline_data.py`: `load_baseline()` — `st.cache_data`로 캐시한 `BaselineReport`(지금은 서울 폴더). 시나리오 인자 없는 유일한 Baseline 입구이고 호출마다 복사본을 준다. 시뮬레이션 고정 입력 `load_simulation_base()`는 솔버 캐시를 세션 사이에 나누려고 `st.cache_resource` 하나
 - `ui/components.py`: 화면 공통 요소. 안내 문구 `NOTICE`, 상태 이름(`route_statuses`)과 배지, 제목+배지(`page_title`: Baseline 배지 또는 `DRAFT_BADGE`), KPI 카드, 칸 제목, 적재율 막대(`load_bar`, 색 `BAR_COLORS`), 시뮬레이션 화면 경로 `SIM_PAGE`, 공통 사이드바(`sidebar`, 각 화면이 부름: 앱 이름 → 메뉴 링크 → 회색 예정 메뉴 → 데이터 기준). 아이콘은 SVG 데이터 이미지(`svg_icon`, `st.html`이 `<svg>`를 지우기 때문)
 - `pages/overview.py`: 운영 현황. KPI 5개, 위험 카드(Capa 위험 → 저적재 → 마감 임박), 노선별 현황 표(표 안 적재율 막대, 행마다 `상세 보기` 링크), `시뮬레이션 시작` 링크. 계산하지 않는다
 - `pages/route_management.py`: 노선 상세. 제목·배지 바로 옆 지역·노선 드롭다운(세션 키 `baseline_region`·`baseline_route`, 주소창 `route`), KPI 5개, `이 노선 시뮬레이션` 링크(주소창 `route`로 출발 노선 전달), 경로도, 제약 검토, 타임라인, 업체 목록. 계산하지 않는다
 - `pages/simulation.py`: 시뮬레이션(Simulation Studio). Draft는 세션 `sim_draft`. 맨 위 상태 배지·예시 사례 S1~S3·Undo·초기화·회색 `저장 · Phase 3` → 세 칸(변경 작업 | 전체 경로도 | 노선 현황) → 손댄 노선 전후 → 전체 비교·위험 변화 → 탭(타임라인, 노선 변경, 제약 검사). Baseline은 화면 글에서 `기존`, 계산 결과는 `예상`. 선택 상자 값은 브라우저가 보이는 글자로 보낼 수 있어 `chosen`으로 ID로 되돌린다. 계산은 `core.simulation`만 부른다
 - `ui/charts.py`: Plotly 그림. 경로도(`route_map`: 노선 자동 확대·축 1:1, 방문 순서 번호, 주변 다른 노선 업체 켜고 끄기)와 방문 순서 타임라인(`route_timeline`: 이동·대기·상차·상차 가능 시간 막대, 가상 시각 눈금과 마감선), 시뮬레이션의 전체 노선 경로도(`plan_map`: 노선 색 `ROUTE_COLORS`, 실행 뒤 바뀐 노선은 기존 점선 + 예상 실선, 고른 업체·대상 노선 강조). 시안 색을 따른다
-- `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 상태 출력(`describe_scenarios`, 대상은 `core.simulation.scenario_targets`, 화면 예시 사례와 같은 규칙). 다시 돌려도 같은 파일이 나온다
-- `data/demo/suppliers.csv`: 업체 25곳(원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
-- `data/demo/vehicles.csv`: 차량 6대와 노선·용량·비용 기준. 생성 결과
-- `data/demo/baseline_routes.json`: 고정 Baseline 6노선(방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
-- `data/demo/known_improvement.json`: 고정 개선 성공 사례(사용자 조작 순서, 전후 KPI, 최종 노선, 절감액, 양쪽 검증). 생성 결과
+- `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 시도마다 용량 후보 비교표 출력 → 세 시도 모두 통과한 용량 선택(`choose_capacity`, 없으면 `CapacityNotFound`로 멈춤) → 시도마다 가상 주소 → `data/demo/<시도 key>/` 4개 파일 → S2·S3 상태 출력(`describe_scenarios`, 대상은 `core.simulation.scenario_targets`, 화면 예시 사례와 같은 규칙). 다시 돌려도 같은 파일이 나온다
+- `data/demo/<시도 key>/suppliers.csv`: 그 시도 업체(서울 25곳·경기 27곳·경남 28곳, 원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
+- `data/demo/<시도 key>/vehicles.csv`: 차량 6대(서울 V01~V06·경기 V07~V12·경남 V13~V18)와 노선·용량·비용 기준. 생성 결과
+- `data/demo/<시도 key>/baseline_routes.json`: 고정 Baseline 6노선(서울 R01~R06·경기 R07~R12·경남 R13~R18, 방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
+- `data/demo/<시도 key>/known_improvement.json`: 고정 개선 성공 사례(사용자 조작 순서, 전후 KPI, 최종 노선, 절감액, 양쪽 검증). 생성 결과
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
 - `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱(100곳), 시도 정의(3곳·고객 번호 겹침 없음·시·구 후보)·시도 업체 거르기, 규칙과 원본 FC 일치, 동선 확인 필요 배수, 한글 주소 CSV 왕복
 - `tests/test_virtual_clock.py`: 사사오입, 시간 길이·기준값·범위 표기, 음수 길이, 반올림이 순서를 뒤집지 않음, Baseline 6노선 복귀·마감 여유 표기
@@ -65,5 +64,5 @@
 - `tests/test_pages.py`: AppTest 화면 테스트. Baseline 캐시 복사본, 운영 현황 첫 화면·KPI·위험 카드·표 행 순서·노선 링크, 노선 상세 기본 R01·지역 전환·잘못된 주소창 값·6노선 렌더·R05 업체 표와 문구, 사이드바 앱 이름이 메뉴 위·시뮬레이션 링크, 현황 화면의 시뮬레이션 링크, 아이콘이 HTML 필터를 통과
 - `tests/test_simulation.py`: S1 재현·Undo V11·V09, S2 해 미발견·S3 불가능, S2·S3 대상 규칙(서울 그대로, 없으면 멈춤), 손댄 노선만 재계산·누적 재계산, revision과 저장 잠김, 초기화, 수요 비교 조건, 해 없는 결과의 물량 변화, 비교 차이, 옮긴 업체, 솔버 예외 ERROR, Baseline 불변, 비용 검산, 노선 전후(물량만 바꾼 노선 포함)·동선 확인 필요, 위험 변화, 가까운 업체
 - `tests/test_simulation_page.py`: AppTest 시뮬레이션 화면. Draft 배지, S1·S2·S3 버튼, 재편집 뒤 미검증·저장 잠김, Undo V11, 가능한 조작만 선택지, 비워진 출발 노선, 주소창 출발 노선, 현황 화면 불변, 화면 이동 뒤 Draft 유지, 선택지 정보·거리 가늠값, 노선 전후·위험·기존/예상 문구, 경로도·타임라인, 빠진 업체 취소선, 예전 선택지 글자 → ID, 이전 결과에 검증 통과 문구 없음, 버튼이 세션의 최신 Draft로 동작, 물량 입력이 사례 물량을 따름
-- `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 노선 번호 시작, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
-- `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S2 해 미발견·S3 불가능
+- `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 노선 번호 시작, 주소 배정, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
+- `tests/test_demo_data.py`: 용량 선택 규칙(모든 시도 통과), 시도 사이 업체·노선·차량 ID 겹침 없음, 시도마다 고정 파일 검사(6노선·그 시도 업체 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S2 해 미발견·S3 불가능

@@ -13,7 +13,7 @@ from core.route_optimizer import RouteSolver
 from core.data_loader import Supplier, load_rules, load_suppliers_csv, write_suppliers_csv
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "data/demo"
+DEMO = ROOT / "data/demo/seoul"
 RULES = load_rules(ROOT / "data/config/operational_rules.json")
 TIMES = 1e-3  # 저장된 방문 시각은 소수 4자리(설계 §5.1)
 
@@ -70,8 +70,8 @@ TABLES = {
                          "underload_below_pct", "capacity_risk_from_pct", "deadline_slack_alert"],
     "baseline_stops": ["route_id", "seq", "supplier_id", "arrival", "service_start", "departure", "load_after_pickup"],
 }
-ADDRESSES = {"R01": ("서울", "마포구"), "R02": ("경기", "고양시"), "R03": ("경기", "파주시"),
-             "R04": ("서울", "강서구"), "R05": ("경기", "김포시"), "R06": ("인천", "계양구")}
+ADDRESSES = {"R01": ("서울", "서대문구"), "R02": ("서울", "은평구"), "R03": ("서울", "마포구"),
+             "R04": ("서울", "강서구"), "R05": ("서울", "양천구"), "R06": ("서울", "구로구")}
 
 
 def test_baseline_db_tables_follow_data_dictionary():

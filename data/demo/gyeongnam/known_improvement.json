@@ -1,0 +1,351 @@
+{
+  "base_version": "baseline-v1",
+  "constraints_version": "demo-v1",
+  "cost_model_version": "cost-v1",
+  "capacity": 120,
+  "comparison": {
+    "same_supplier_demand": true,
+    "same_constraints": true,
+    "same_cost_model": true
+  },
+  "operations": [
+    {
+      "type": "move_supplier",
+      "supplier_id": "S77",
+      "from_route": "R13",
+      "to_route": "R15"
+    },
+    {
+      "type": "move_supplier",
+      "supplier_id": "S79",
+      "from_route": "R13",
+      "to_route": "R15"
+    },
+    {
+      "type": "move_supplier",
+      "supplier_id": "S80",
+      "from_route": "R13",
+      "to_route": "R15"
+    },
+    {
+      "type": "deactivate_route",
+      "route_id": "R13"
+    }
+  ],
+  "before_kpi": {
+    "vehicles_used": 6,
+    "total_distance": 539.0609,
+    "total_cost_points": 1139.0609,
+    "overall_utilization_pct": 70.8333
+  },
+  "after_kpi": {
+    "vehicles_used": 5,
+    "total_distance": 489.2992,
+    "total_cost_points": 989.2992,
+    "overall_utilization_pct": 85.0
+  },
+  "after_routes": [
+    {
+      "route_id": "R13",
+      "vehicle_id": "V13",
+      "active": false,
+      "stops": []
+    },
+    {
+      "route_id": "R14",
+      "vehicle_id": "V14",
+      "active": true,
+      "stops": [
+        {
+          "seq": 1,
+          "supplier_id": "S81",
+          "arrival": 47.4342,
+          "service_start": 47.4342,
+          "departure": 137.4342,
+          "load_after_pickup": 30
+        },
+        {
+          "seq": 2,
+          "supplier_id": "S78",
+          "arrival": 140.4342,
+          "service_start": 140.4342,
+          "departure": 230.4342,
+          "load_after_pickup": 50
+        },
+        {
+          "seq": 3,
+          "supplier_id": "S76",
+          "arrival": 232.4342,
+          "service_start": 232.4342,
+          "departure": 322.4342,
+          "load_after_pickup": 60
+        },
+        {
+          "seq": 4,
+          "supplier_id": "S71",
+          "arrival": 327.4342,
+          "service_start": 327.4342,
+          "departure": 417.4342,
+          "load_after_pickup": 80
+        },
+        {
+          "seq": 5,
+          "supplier_id": "S70",
+          "arrival": 422.4342,
+          "service_start": 422.4342,
+          "departure": 512.4342,
+          "load_after_pickup": 110
+        },
+        {
+          "seq": 6,
+          "supplier_id": "S73",
+          "arrival": 515.4342,
+          "service_start": 515.4342,
+          "departure": 605.4342,
+          "load_after_pickup": 120
+        }
+      ],
+      "total_load": 120,
+      "utilization_pct": 100.0,
+      "load_band": "CAPACITY_RISK",
+      "distance": 121.1477,
+      "return_time": 661.1477,
+      "route_cost": 221.1477
+    },
+    {
+      "route_id": "R15",
+      "vehicle_id": "V15",
+      "active": true,
+      "stops": [
+        {
+          "seq": 1,
+          "supplier_id": "S90",
+          "arrival": 20.6155,
+          "service_start": 20.6155,
+          "departure": 110.6155,
+          "load_after_pickup": 10
+        },
+        {
+          "seq": 2,
+          "supplier_id": "S87",
+          "arrival": 115.6155,
+          "service_start": 115.6155,
+          "departure": 205.6155,
+          "load_after_pickup": 30
+        },
+        {
+          "seq": 3,
+          "supplier_id": "S86",
+          "arrival": 206.6155,
+          "service_start": 206.6155,
+          "departure": 296.6155,
+          "load_after_pickup": 40
+        },
+        {
+          "seq": 4,
+          "supplier_id": "S83",
+          "arrival": 302.6155,
+          "service_start": 302.6155,
+          "departure": 392.6155,
+          "load_after_pickup": 50
+        },
+        {
+          "seq": 5,
+          "supplier_id": "S82",
+          "arrival": 395.6155,
+          "service_start": 395.6155,
+          "departure": 485.6155,
+          "load_after_pickup": 70
+        },
+        {
+          "seq": 6,
+          "supplier_id": "S84",
+          "arrival": 491.4465,
+          "service_start": 491.4465,
+          "departure": 581.4465,
+          "load_after_pickup": 90
+        },
+        {
+          "seq": 7,
+          "supplier_id": "S77",
+          "arrival": 614.7331,
+          "service_start": 614.7331,
+          "departure": 704.7331,
+          "load_after_pickup": 100
+        },
+        {
+          "seq": 8,
+          "supplier_id": "S79",
+          "arrival": 705.7331,
+          "service_start": 705.7331,
+          "departure": 795.7331,
+          "load_after_pickup": 110
+        },
+        {
+          "seq": 9,
+          "supplier_id": "S80",
+          "arrival": 801.1183,
+          "service_start": 801.1183,
+          "departure": 891.1183,
+          "load_after_pickup": 120
+        }
+      ],
+      "total_load": 120,
+      "utilization_pct": 100.0,
+      "load_band": "CAPACITY_RISK",
+      "distance": 132.5964,
+      "return_time": 942.5964,
+      "route_cost": 232.5964
+    },
+    {
+      "route_id": "R16",
+      "vehicle_id": "V16",
+      "active": true,
+      "stops": [
+        {
+          "seq": 1,
+          "supplier_id": "S85",
+          "arrival": 29.7321,
+          "service_start": 555.0,
+          "departure": 645.0,
+          "load_after_pickup": 30
+        },
+        {
+          "seq": 2,
+          "supplier_id": "S88",
+          "arrival": 648.0,
+          "service_start": 648.0,
+          "departure": 738.0,
+          "load_after_pickup": 60
+        },
+        {
+          "seq": 3,
+          "supplier_id": "S89",
+          "arrival": 740.8284,
+          "service_start": 740.8284,
+          "departure": 830.8284,
+          "load_after_pickup": 70
+        },
+        {
+          "seq": 4,
+          "supplier_id": "S91",
+          "arrival": 834.434,
+          "service_start": 836.0,
+          "departure": 926.0,
+          "load_after_pickup": 80
+        }
+      ],
+      "total_load": 80,
+      "utilization_pct": 66.6667,
+      "load_band": "NORMAL",
+      "distance": 61.5268,
+      "return_time": 948.3607,
+      "route_cost": 161.5268
+    },
+    {
+      "route_id": "R17",
+      "vehicle_id": "V17",
+      "active": true,
+      "stops": [
+        {
+          "seq": 1,
+          "supplier_id": "S98",
+          "arrival": 30.8058,
+          "service_start": 30.8058,
+          "departure": 120.8058,
+          "load_after_pickup": 20
+        },
+        {
+          "seq": 2,
+          "supplier_id": "S95",
+          "arrival": 127.209,
+          "service_start": 196.0,
+          "departure": 286.0,
+          "load_after_pickup": 50
+        },
+        {
+          "seq": 3,
+          "supplier_id": "S94",
+          "arrival": 289.6056,
+          "service_start": 289.6056,
+          "departure": 379.6056,
+          "load_after_pickup": 60
+        },
+        {
+          "seq": 4,
+          "supplier_id": "S92",
+          "arrival": 383.2111,
+          "service_start": 383.2111,
+          "departure": 473.2111,
+          "load_after_pickup": 80
+        },
+        {
+          "seq": 5,
+          "supplier_id": "S93",
+          "arrival": 475.2111,
+          "service_start": 475.2111,
+          "departure": 565.2111,
+          "load_after_pickup": 120
+        }
+      ],
+      "total_load": 120,
+      "utilization_pct": 100.0,
+      "load_band": "CAPACITY_RISK",
+      "distance": 89.4317,
+      "return_time": 608.2227,
+      "route_cost": 189.4317
+    },
+    {
+      "route_id": "R18",
+      "vehicle_id": "V18",
+      "active": true,
+      "stops": [
+        {
+          "seq": 1,
+          "supplier_id": "S96",
+          "arrival": 36.0555,
+          "service_start": 95.0,
+          "departure": 185.0,
+          "load_after_pickup": 10
+        },
+        {
+          "seq": 2,
+          "supplier_id": "S97",
+          "arrival": 190.0,
+          "service_start": 561.0,
+          "departure": 651.0,
+          "load_after_pickup": 40
+        },
+        {
+          "seq": 3,
+          "supplier_id": "S100",
+          "arrival": 656.0,
+          "service_start": 656.0,
+          "departure": 746.0,
+          "load_after_pickup": 60
+        },
+        {
+          "seq": 4,
+          "supplier_id": "S99",
+          "arrival": 751.0,
+          "service_start": 751.0,
+          "departure": 841.0,
+          "load_after_pickup": 70
+        }
+      ],
+      "total_load": 70,
+      "utilization_pct": 58.3333,
+      "load_band": "NORMAL",
+      "distance": 84.5965,
+      "return_time": 874.541,
+      "route_cost": 184.5965
+    }
+  ],
+  "saving_points": 149.7617,
+  "saving_pct": 13.1478,
+  "validation": {
+    "before_passed": true,
+    "after_passed": true,
+    "after_violations": []
+  }
+}

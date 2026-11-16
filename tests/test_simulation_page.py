@@ -10,7 +10,7 @@ from core.simulation import load_simulation_base
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "app.py")
 SIM_PAGE = "pages/simulation.py"
-DEMO = ROOT / "data/demo"
+DEMO = ROOT / "data/demo/seoul"
 RULES = load_rules(ROOT / "data/config/operational_rules.json")
 
 
@@ -128,7 +128,7 @@ def test_source_and_target_options_show_region_load_and_room():
     at = run_page(route="R04")
     assert "R04 · 서울 강서구 · 100.0% Capa 위험" in at.selectbox(key="sim_from_route").options
     assert "S13 · 물량 30" in at.selectbox(key="move_supplier").options
-    assert any(o.startswith("R05 · 경기 김포시 · 여유 70") for o in at.selectbox(key="move_target").options)
+    assert any(o.startswith("R05 · 서울 양천구 · 여유 70") for o in at.selectbox(key="move_target").options)
 
 
 def test_distance_hint_before_run():
@@ -182,7 +182,7 @@ def test_stale_option_labels_from_browser_map_back_to_ids():
     assert at.selectbox(key="demand_supplier").value == "S23"
     at.radio(key="op_kind").set_value("업체 재배정").run()
     send_label(at, "sim_from_route", "R04 · 서울 강서구 · 99.9% Capa 위험")
-    send_label(at, "move_target", "R05 · 경기 김포시 · 여유 1")
+    send_label(at, "move_target", "R05 · 서울 양천구 · 여유 1")
     at.run()
     assert not at.exception, at.exception
     assert at.selectbox(key="sim_from_route").value == "R04" and at.selectbox(key="move_target").value == "R05"

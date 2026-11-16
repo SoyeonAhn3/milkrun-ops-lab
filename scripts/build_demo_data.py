@@ -1,6 +1,6 @@
 """원본 C101에서 데모 데이터를 만든다. 저장소 루트에서 `python -m scripts.build_demo_data`로 실행한다.
 
-용량 후보마다 Baseline·개선 사례를 탐색해 비교표를 출력하고, 용량을 고른 뒤 data/demo/에 4개 파일을 쓴다.
+용량 후보마다 시도별로 Baseline·개선 사례를 탐색해 비교표를 출력하고, 모든 시도가 통과한 용량을 고른 뒤 data/demo/<시도 key>/에 4개 파일씩 쓴다.
 어떤 용량도 통과하지 못하면 CapacityNotFound로 멈춘다(제약을 완화하지 않는다).
 """
 import csv
@@ -13,8 +13,8 @@ from typing import Mapping, Sequence
 from core.analytics import load_band, overall_utilization_pct, plan_cost, route_cost, utilization_pct
 from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
 from core.constraint_validator import RoutePlan, RouteSchedule, Violation, validate_plan
-from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_address_candidates, load_rules,
-                              load_sidos, parse_solomon, sido_suppliers, write_suppliers_csv)
+from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_rules, load_sidos, parse_solomon,
+                              sido_suppliers, write_suppliers_csv)
 from core.reassignment import MoveSupplier, Operation, apply_operations
 from core.route_optimizer import RouteSolver
 from core.simulation import decide_status, scenario_targets
@@ -30,13 +30,15 @@ def _passed(result: CapacitySearch) -> bool:
     return result.baseline is not None and result.improvement is not None
 
 
-def choose_capacity(results: Sequence[CapacitySearch], preferred: int) -> CapacitySearch:
-    passing = [r for r in results if _passed(r)]
+def choose_capacity(results: Mapping[str, Sequence[CapacitySearch]], preferred: int) -> int:
+    """시도 key → 용량 후보 순 탐색 결과. 모든 시도가 통과한 용량 중 preferred에 가장 가까운 값(같으면 작은 값)."""
+    passing = [r.capacity for r in next(iter(results.values()))
+               if all(_passed(s) for rs in results.values() for s in rs if s.capacity == r.capacity)]
     if not passing:
-        if any(r.arcs_no_solution > 0 for r in results):
+        if any(r.arcs_no_solution > 0 for rs in results.values() for r in rs):
             raise CapacityNotFound("미확정: 통과한 용량이 없지만 OR-Tools가 해를 못 찾은 조각이 있어 불가능이 입증되지 않았다")
         raise CapacityNotFound("없음: 모든 용량 후보에서 조건을 만족하는 Baseline·개선 사례가 없다")
-    return min(passing, key=lambda r: (abs(r.capacity - preferred), r.capacity))
+    return min(passing, key=lambda c: (abs(c - preferred), c))
 
 
 def capacity_table(results: Sequence[CapacitySearch], suppliers: Mapping[str, Supplier]) -> str:
@@ -169,29 +171,37 @@ def describe_scenarios(result: CapacitySearch, suppliers: Mapping[str, Supplier]
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Windows 기본 cp949로는 출력 문자 일부를 쓸 수 없다
     _, raw = parse_solomon(ROOT / "data/raw/c101.txt")
-    suppliers = sido_suppliers({s.supplier_id: s for s in raw}, load_sidos(ROOT / "data/config/sido.json")[0])
+    raw = {s.supplier_id: s for s in raw}
     rules = load_rules(ROOT / "data/config/operational_rules.json")
-    candidates = load_address_candidates(ROOT / "data/config/virtual_addresses.json")
+    sidos = load_sidos(ROOT / "data/config/sido.json")
+    suppliers = {sido.key: sido_suppliers(raw, sido) for sido in sidos}
 
-    results = []
-    for capacity in rules.capacity_candidates:
-        print(f"용량 {capacity} 탐색 중...", flush=True)
-        results.append(search_capacity(suppliers, capacity, rules))
-    print(capacity_table(results, suppliers))
+    results = {}
+    for sido in sidos:
+        results[sido.key] = []
+        for capacity in rules.capacity_candidates:
+            print(f"{sido.name} 용량 {capacity} 탐색 중...", flush=True)
+            results[sido.key].append(search_capacity(suppliers[sido.key], capacity, rules, sido.first_route_no))
+        print(f"\n## {sido.name}\n{capacity_table(results[sido.key], suppliers[sido.key])}\n")
 
-    chosen = choose_capacity(results, rules.preferred_capacity)
-    print(f"\n선택 용량: {chosen.capacity}")
-    addresses = assign_addresses(chosen.baseline.routes, dict(angular_order(suppliers, rules)), candidates)
-    addressed = addressed_suppliers(suppliers, chosen.baseline.routes, addresses)
-    write_demo_files(chosen, addressed, rules, ROOT / "data/demo")
+    capacity = choose_capacity(results, rules.preferred_capacity)
+    print(f"선택 용량: {capacity}")
+    for sido in sidos:
+        chosen = next(r for r in results[sido.key] if r.capacity == capacity)
+        addresses = assign_addresses(chosen.baseline.routes, dict(angular_order(suppliers[sido.key], rules)),
+                                     sido.candidates)
+        addressed = addressed_suppliers(suppliers[sido.key], chosen.baseline.routes, addresses)
+        out_dir = ROOT / "data/demo" / sido.key
+        out_dir.mkdir(parents=True, exist_ok=True)
+        write_demo_files(chosen, addressed, rules, out_dir)
 
-    print("\n시나리오:")
-    for line in describe_scenarios(chosen, addressed, rules):
-        print(f"- {line}")
-    print("\n노선별 가상 배치 주소:")
-    for route in chosen.baseline.routes:
-        a = addresses[route.route_id]
-        print(f"- {route.route_id}: {a.sido} {a.sigungu} ({a.bearing_deg}°), 업체 {', '.join(route.supplier_ids)}")
+        print(f"\n## {sido.name} (FC {sido.fc_sigungu})\n시나리오:")
+        for line in describe_scenarios(chosen, addressed, rules):
+            print(f"- {line}")
+        print("노선별 가상 배치 주소:")
+        for route in chosen.baseline.routes:
+            a = addresses[route.route_id]
+            print(f"- {route.route_id}: {a.sido} {a.sigungu} ({a.bearing_deg}°), 업체 {', '.join(route.supplier_ids)}")
 
 
 if __name__ == "__main__":

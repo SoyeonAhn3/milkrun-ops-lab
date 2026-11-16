@@ -5,7 +5,7 @@ import pytest
 
 from core.baseline_generator import BaselineCandidate, angular_order, assign_addresses, find_improvement, search_capacity
 from core.constraint_validator import RoutePlan
-from core.data_loader import (AddressCandidate, Supplier, load_address_candidates, load_rules, load_sidos, parse_solomon,
+from core.data_loader import (AddressCandidate, Supplier, load_rules, load_sidos, parse_solomon,
                               sido_suppliers)
 from core.reassignment import DeactivateRoute, MoveSupplier
 from core.route_optimizer import RouteSolver
@@ -104,9 +104,3 @@ def test_assign_addresses_matches_bearing_and_is_distinct():
                   AddressCandidate("인천", "계양구", 175.1)]
     got = assign_addresses(routes, angles, candidates)
     assert {k: v.sigungu for k, v in got.items()} == {"R01": "마포구", "R02": "계양구"}
-
-
-def test_address_candidates_file_loads():
-    candidates = load_address_candidates(ROOT / "data/config/virtual_addresses.json")
-    assert len(candidates) == 10
-    assert candidates[2] == AddressCandidate("서울", "마포구", 83.7)

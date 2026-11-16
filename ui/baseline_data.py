@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @st.cache_data(show_spinner=False)
 def load_baseline() -> BaselineReport:
-    return baseline_report(ROOT / "data/demo", load_rules(ROOT / "data/config/operational_rules.json"))
+    return baseline_report(ROOT / "data/demo/seoul", load_rules(ROOT / "data/config/operational_rules.json"))
 
 
 @st.cache_resource(show_spinner=False)
 def load_simulation_base() -> SimulationBase:
-    return _load_simulation_base(ROOT / "data/demo", load_rules(ROOT / "data/config/operational_rules.json"))
+    return _load_simulation_base(ROOT / "data/demo/seoul", load_rules(ROOT / "data/config/operational_rules.json"))

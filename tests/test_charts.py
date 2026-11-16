@@ -8,7 +8,7 @@ from core.simulation import Draft, apply_preset, load_simulation_base
 from ui.charts import ROUTE_COLORS, plan_map, route_map, route_timeline
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "data/demo"
+DEMO = ROOT / "data/demo/seoul"
 RULES = load_rules(ROOT / "data/config/operational_rules.json")
 
 

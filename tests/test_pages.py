@@ -35,18 +35,15 @@ def test_load_baseline_returns_copies():
 def test_route_page_opens_r01_by_default():
     at = run_page(ROUTE_PAGE)
     assert [s.label for s in at.selectbox] == ["지역", "노선 (서울)"]   # 시나리오 선택기 없음
-    assert at.selectbox[0].options == ["서울", "경기", "인천"]
-    assert at.selectbox[1].options == ["마포구 · R01", "강서구 · R04 (Capa 위험)"]
+    assert at.selectbox[0].options == ["서울"]
+    assert at.selectbox[1].options == ["서대문구 · R01", "은평구 · R02", "마포구 · R03", "강서구 · R04 (Capa 위험)",
+                                       "양천구 · R05 (저적재)", "구로구 · R06"]
     assert (at.selectbox[0].value, at.selectbox[1].value) == ("서울", "R01")
 
 
-def test_route_page_region_switch_selects_first_route():
+def test_route_page_route_switch_updates_query():
     at = run_page(ROUTE_PAGE, route="R05")
-    assert (at.selectbox[0].value, at.selectbox[1].value) == ("경기", "R05")
-    assert at.selectbox[1].options == ["고양시 · R02", "파주시 · R03", "김포시 · R05 (저적재)"]
-    for region, first in (("서울", "R01"), ("인천", "R06"), ("경기", "R02")):
-        at.selectbox[0].select(region).run()
-        assert at.selectbox[1].value == first and not at.exception
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("서울", "R05")
     at.selectbox[1].select("R03").run()
     assert at.selectbox[1].value == "R03" and at.query_params["route"] == "R03"
 
@@ -76,7 +73,7 @@ def test_route_page_r05_cards_constraints_and_notes():
     at = run_page(ROUTE_PAGE, route="R05")
     text = page_text(at)
     for phrase in (NOTICE, "현재 운영 · Baseline", "가상 배치 주소 · 실제 위치 아님",
-                   "경기 김포시 · 차량 V05 · 업체 3곳", "41.7%", "집하 50 / 용량 120", "S23 → S22 → S21",
+                   "서울 양천구 · 차량 V05 · 업체 3곳", "41.7%", "집하 50 / 용량 120", "S23 → S22 → S21",
                    "28.20", "FC 출발~복귀 직선 거리 합", "128.20", "고정비 100 + 거리비 28.20",
                    "1시간 49분", "마감 16:18 − 복귀 14:29 (예상)",
                    "최대 누적 50 ≤ 용량 120", "3곳 모두 상차 가능 시간 안에 상차 시작",
@@ -111,12 +108,12 @@ def test_icons_survive_html_sanitizer():
     assert html.count('src="data:image/svg+xml;base64,') >= 7   # Baseline 자물쇠, 저적재, 제약 4개, 예정 메뉴 1개
 
 
-ROWS = ["R01 서울 마포구 정상 58.3% · 70 5 42.42 142.42 14:33 1시간 45분",
-        "R02 경기 고양시 정상 66.7% · 80 5 46.39 146.39 12:11 4시간 7분",
-        "R03 경기 파주시 정상 66.7% · 80 4 84.05 184.05 12:34 3시간 44분",
+ROWS = ["R01 서울 서대문구 정상 58.3% · 70 5 42.42 142.42 14:33 1시간 45분",
+        "R02 서울 은평구 정상 66.7% · 80 5 46.39 146.39 12:11 4시간 7분",
+        "R03 서울 마포구 정상 66.7% · 80 4 84.05 184.05 12:34 3시간 44분",
         "R04 서울 강서구 Capa 위험 100.0% · 120 5 83.86 183.86 10:27 5시간 51분",
-        "R05 경기 김포시 저적재 41.7% · 50 3 28.20 128.20 14:29 1시간 49분",
-        "R06 인천 계양구 정상 50.0% · 60 3 32.13 132.13 08:31 7시간 47분"]
+        "R05 서울 양천구 저적재 41.7% · 50 3 28.20 128.20 14:29 1시간 49분",
+        "R06 서울 구로구 정상 50.0% · 60 3 32.13 132.13 08:31 7시간 47분"]
 
 
 def plain(html):

@@ -12,7 +12,7 @@ from core.simulation import (Draft, ScenarioNotFound, apply_preset, compare, dem
                              moved_suppliers, nearest_supplier, risk_changes, route_deltas, scenario_targets)
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO = ROOT / "data/demo"
+DEMO = ROOT / "data/demo/seoul"
 RULES = load_rules(ROOT / "data/config/operational_rules.json")
 
 

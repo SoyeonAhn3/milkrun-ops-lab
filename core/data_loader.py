@@ -109,11 +109,6 @@ def load_rules(path: Path) -> OperationRules:
     return OperationRules(**data)
 
 
-def load_address_candidates(path: Path) -> list[AddressCandidate]:
-    data = read_json(path)
-    return [AddressCandidate(**c) for c in data["candidates"]]
-
-
 def load_sidos(path: Path) -> tuple[Sido, ...]:
     return tuple(
         Sido(key=s["key"], name=s["name"], customers=tuple(s["customers"]), first_route_no=s["first_route_no"],

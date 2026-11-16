@@ -9,7 +9,7 @@ from core.reassignment import (ChangeDemand, DeactivateRoute, MoveSupplier, appl
                                operation_from_json)
 from core.route_optimizer import RouteSolver
 
-DEMO = Path(__file__).resolve().parents[1] / "data/demo"
+DEMO = Path(__file__).resolve().parents[1] / "data/demo/seoul"
 ROUTES = (RoutePlan("R01", "V01", ("S01", "S02")), RoutePlan("R02", "V02", ("S03",)), RoutePlan("R03", "V03", ("S04",)))
 
 

@@ -36,7 +36,7 @@ def test_rounding_never_reverses_order(make_rules):
 
 
 def test_baseline_return_and_slack_display():
-    baseline = json.loads((ROOT / "data/demo/baseline_routes.json").read_text(encoding="utf-8"))
+    baseline = json.loads((ROOT / "data/demo/seoul/baseline_routes.json").read_text(encoding="utf-8"))
     expected = {"R01": ("14:33", "1시간 45분"), "R02": ("12:11", "4시간 7분"), "R03": ("12:34", "3시간 44분"),
                 "R04": ("10:27", "5시간 51분"), "R05": ("14:29", "1시간 49분"), "R06": ("08:31", "7시간 47분")}
     assert {r["route_id"]: (to_clock(r["return_time"], RULES), to_duration(RULES.fc_deadline - r["return_time"], RULES))
