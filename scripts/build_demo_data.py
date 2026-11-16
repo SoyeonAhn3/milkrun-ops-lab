@@ -186,17 +186,22 @@ def main() -> None:
 
     capacity = choose_capacity(results, rules.preferred_capacity)
     print(f"선택 용량: {capacity}")
+    # 모든 시도의 예시 사례 S2·S3 대상을 먼저 확인한다. 하나라도 없으면(ScenarioNotFound) 아무 파일도 쓰지 않고 멈춘다
+    prepared = []
     for sido in sidos:
         chosen = next(r for r in results[sido.key] if r.capacity == capacity)
         addresses = assign_addresses(chosen.baseline.routes, dict(angular_order(suppliers[sido.key], rules)),
                                      sido.candidates)
         addressed = addressed_suppliers(suppliers[sido.key], chosen.baseline.routes, addresses)
+        prepared.append((sido, chosen, addresses, addressed, describe_scenarios(chosen, addressed, rules)))
+
+    for sido, chosen, addresses, addressed, scenarios in prepared:
         out_dir = ROOT / "data/demo" / sido.key
         out_dir.mkdir(parents=True, exist_ok=True)
         write_demo_files(chosen, addressed, rules, out_dir)
 
         print(f"\n## {sido.name} (FC {sido.fc_sigungu})\n시나리오:")
-        for line in describe_scenarios(chosen, addressed, rules):
+        for line in scenarios:
             print(f"- {line}")
         print("노선별 가상 배치 주소:")
         for route in chosen.baseline.routes:

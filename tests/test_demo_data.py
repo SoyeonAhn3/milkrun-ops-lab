@@ -1,5 +1,6 @@
 import csv
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,8 @@ from core.constraint_validator import RoutePlan, reconstruct_route, validate_pla
 from core.data_loader import load_rules, load_sidos, load_suppliers_csv, parse_solomon, sido_suppliers, supplier_id
 from core.reassignment import apply_operations, operation_from_json
 from core.route_optimizer import RouteSolver
+from core.simulation import ScenarioNotFound
+import scripts.build_demo_data as build
 from scripts.build_demo_data import (CapacityNotFound, addressed_suppliers, choose_capacity, describe_scenarios,
                                      write_demo_files)
 
@@ -90,6 +93,31 @@ def test_choose_capacity_prefers_preferred_then_nearest_then_raises():
 def test_choose_capacity_needs_every_sido_to_pass():
     both = {"a": [fake_search(110, True), fake_search(120, True)], "b": [fake_search(110, True), fake_search(120, False)]}
     assert choose_capacity(both, 120) == 110
+
+
+def test_build_writes_nothing_when_a_sido_has_no_scenario(tmp_path, monkeypatch):
+    # 시도 하나라도 S2·S3 대상이 없으면 CapacityNotFound처럼 아무 파일도 쓰기 전에 멈춘다
+    (tmp_path / "data/raw").mkdir(parents=True)
+    (tmp_path / "data/config").mkdir()
+    shutil.copy(ROOT / "data/raw/c101.txt", tmp_path / "data/raw/c101.txt")
+    rules = json.loads((ROOT / "data/config/operational_rules.json").read_text(encoding="utf-8"))
+    (tmp_path / "data/config/operational_rules.json").write_text(
+        json.dumps({**rules, "capacity_candidates": [120]}), encoding="utf-8")
+    seoul = json.loads((ROOT / "data/config/sido.json").read_text(encoding="utf-8"))["sidos"][0]
+    two = [{**seoul, "key": "first"}, {**seoul, "key": "second", "first_route_no": 7}]
+    (tmp_path / "data/config/sido.json").write_text(json.dumps({"sidos": two}), encoding="utf-8")
+    real = build.scenario_targets
+
+    def second_has_none(routes, solver):
+        if routes[0].route_id == "R07":
+            raise ScenarioNotFound("no S2")
+        return real(routes, solver)
+
+    monkeypatch.setattr(build, "ROOT", tmp_path)
+    monkeypatch.setattr(build, "scenario_targets", second_has_none)
+    with pytest.raises(ScenarioNotFound):
+        build.main()
+    assert not (tmp_path / "data/demo").exists()
 
 
 def test_sidos_share_no_supplier_route_or_vehicle_ids():

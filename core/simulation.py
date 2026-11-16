@@ -234,8 +234,17 @@ def scenario_targets(routes: Sequence[RoutePlan], solver: RouteSolver) -> Scenar
     candidates = sorted((min(distance(xy(a), xy(b)) for b in o.supplier_ids), a, r.route_id, o.route_id)
                         for r in risky for a in r.supplier_ids for o in routes
                         if o.route_id != r.route_id and o.active and o.supplier_ids)
-    move = next((m for m in (MoveSupplier(a, src, dst) for _, a, src, dst in candidates)
-                 if decide_status(apply_operations(routes, [m], solver)) == "NO_SOLUTION_FOUND"), None)
+    move = None
+    for _, a, src, dst in candidates:
+        replay = apply_operations(routes, [MoveSupplier(a, src, dst)], solver)
+        status = decide_status(replay)
+        if status == "ERROR":
+            # 솔버 오류는 "해 미발견"으로 세거나 건너뛰지 않고 멈춘다(건너뛰면 S2 대상이 조용히 바뀐다)
+            raise RuntimeError(f"route solver error on {a} {src}→{dst}: "
+                               + ", ".join(r.detail for r in replay.route_results.values() if r.status == "ERROR"))
+        if status == "NO_SOLUTION_FOUND":
+            move = MoveSupplier(a, src, dst)
+            break
     demand = next((ChangeDemand(a, round(sup[a].base_demand * 1.3))
                    for a, src in dict.fromkeys((a, src) for _, a, src, _ in candidates)
                    if load[src] - sup[a].base_demand + round(sup[a].base_demand * 1.3) > cap), None)

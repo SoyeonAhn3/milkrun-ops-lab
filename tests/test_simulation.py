@@ -34,6 +34,15 @@ def test_scenario_targets_stop_without_capacity_risk_route(base):
         scenario_targets(base.routes, base.solver.with_suppliers(light))
 
 
+def test_scenario_targets_raise_on_solver_error(base, monkeypatch):
+    # 솔버 오류를 "해 미발견"으로 세거나 건너뛰지 않는다. 건너뛰면 S2 대상이 조용히 바뀐다
+    def boom(self, ids):
+        raise RuntimeError("ortools crashed")
+    monkeypatch.setattr(RouteSolver, "_run_ortools", boom)
+    with pytest.raises(RuntimeError, match="ortools crashed"):
+        scenario_targets(base.routes, RouteSolver(base.suppliers, base.capacity, base.rules))
+
+
 def file_hashes(folder):
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
 
