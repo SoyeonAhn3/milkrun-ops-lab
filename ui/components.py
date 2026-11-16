@@ -131,7 +131,7 @@ def sidebar(versions: Sequence[str]) -> None:
 
 
 def sido_select(clear: Sequence[str] = ()) -> Sido:
-    """시도 선택 상자와 FC 표시. 제목과 같은 가로 묶음 안에서 부른다.
+    """시도 선택 상자. 제목과 같은 가로 묶음 안에서 부르고, FC 표시(`FC <시·구> (가상)`)는 화면이 자리를 정해 그린다.
 
     고른 시도는 위젯과 별도의 세션 키 sido에 둔다. Streamlit은 그 화면에 그려지지 않은 위젯의 세션 값을 지우므로
     화면끼리 이어지려면 위젯 키(sido_pick)를 매번 sido에서 채운다. 바꾸면 clear의 세션 키(이전 시도의 선택 상자 값)를 지운다.
@@ -147,7 +147,6 @@ def sido_select(clear: Sequence[str] = ()) -> Sido:
 
     key = st.selectbox("시도", list(sidos), key="sido_pick", format_func=lambda k: sidos[k].name, on_change=changed,
                        width=120)
-    st.caption(f"FC {sidos[key].fc_sigungu} (가상)", width="content")
     return sidos[key]
 
 

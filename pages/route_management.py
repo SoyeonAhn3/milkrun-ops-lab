@@ -36,6 +36,7 @@ with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
     if st.session_state.get("baseline_route") not in options:
         st.session_state.baseline_route = options[0]
     rid = st.selectbox(f"노선 ({sido.name})", options, key="baseline_route", format_func=label, width=240)
+    st.caption(f"FC {sido.fc_sigungu} (가상)", width="content")
     st.caption("가상 배치 주소 · 실제 위치 아님", width="content")
 st.query_params["route"] = rid
 sidebar(report.versions)

@@ -49,6 +49,7 @@ title_row = st.container(horizontal=True, vertical_alignment="center", gap="smal
 with title_row:
     page_title("시뮬레이션", DRAFT_BADGE, FLASK)
     sido = sido_select(clear=("move_supplier", "move_target", "deactivate_route", "demand_supplier", "demand_value"))
+    st.caption(f"FC {sido.fc_sigungu} (가상)", width="content")
 base = load_simulation_base(sido.key)
 DRAFT_KEY = f"sim_draft_{sido.key}"
 rules, capacity = base.rules, base.capacity

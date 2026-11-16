@@ -64,6 +64,14 @@ def test_route_page_route_param_picks_its_sido():
     assert at.selectbox[1].value == "R01" and at.query_params["route"] == "R01"
 
 
+def test_route_page_fc_label_sits_left_of_address_note():
+    at = run_page(ROUTE_PAGE, route="R09")
+    row = next(b for b in at.main.children.values()
+               if hasattr(b, "children") and any(getattr(c, "type", "") == "selectbox" for c in b.children.values()))
+    assert [getattr(c, "label", None) or c.value for c in list(row.children.values())[1:]] == [
+        "시도", "노선 (경기)", "FC 의정부시 (가상)", "가상 배치 주소 · 실제 위치 아님"]
+
+
 def test_route_page_follows_sido_chosen_elsewhere():
     at = run_page("pages/overview.py")
     at.selectbox[0].select("gyeonggi").run()

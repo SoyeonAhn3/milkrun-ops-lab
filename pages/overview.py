@@ -17,6 +17,7 @@ TABLE_GRID = ("display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(96p
 with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
     page_title("운영 현황")
     sido = sido_select()
+    st.caption(f"FC {sido.fc_sigungu} (가상)", width="content")
 report = load_baseline(sido.key)
 sidebar(report.versions)
 rules, plan, routes = report.rules, report.plan, report.routes
