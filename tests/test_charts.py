@@ -5,7 +5,7 @@ import pytest
 from core.analytics import baseline_report
 from core.data_loader import load_rules
 from core.simulation import Draft, apply_preset, load_simulation_base
-from ui.charts import ROUTE_COLORS, plan_map, route_map, route_timeline
+from ui.charts import ROUTE_COLORS, plan_map, route_color, route_map, route_timeline
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo/seoul"
@@ -19,6 +19,18 @@ def report():
 
 def trace(fig, name):
     return next(t for t in fig.data if t.name == name)
+
+
+def test_route_color_repeats_per_sido_order():
+    assert route_color("R07") == route_color("R01") == ROUTE_COLORS[0]
+    assert route_color("R18") == route_color("R06") == ROUTE_COLORS[5]
+
+
+def test_other_suppliers_show_route_color_and_id(report):
+    trace_ = trace(route_map(report.stops, "R05", RULES, True), "주변 다른 노선 업체")
+    others = report.stops[report.stops.route_id != "R05"]
+    assert list(trace_.text) == list(others.supplier_id)
+    assert list(trace_.marker.color) == [route_color(r) for r in others.route_id]
 
 
 def bars(fig, name, row):
@@ -89,7 +101,7 @@ def test_plan_map_before_run_draws_baseline_paths_and_recolors_points(sim):
     assert [t.name for t in lines] == ["R01", "R02", "R03", "R04", "R06"]  # S1에서 R05는 운행 제외
     assert all(t.line.dash in (None, "solid") for t in lines)
     assert len(trace(fig, "업체").x) == 25
-    assert point_color(fig, "S21") == ROUTE_COLORS["R06"] and point_color(fig, "S01") == ROUTE_COLORS["R01"]
+    assert point_color(fig, "S21") == route_color("R06") and point_color(fig, "S01") == route_color("R01")
 
 
 def test_plan_map_after_run_overlays_dashed_baseline_for_changed_routes(sim):

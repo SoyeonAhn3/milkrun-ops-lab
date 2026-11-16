@@ -21,9 +21,12 @@ WAIT, WAIT_LINE = "#ecebe6", "#d6d5d0"
 PICKUP_WINDOW = "#dbe6f5"
 FONT = dict(family="Noto Sans KR, sans-serif", color=INK, size=12)
 TICK_STEP = 240  # 2시간
-# 전체 노선 경로도의 노선 색
-ROUTE_COLORS = {"R01": "#256abf", "R02": "#d9822b", "R03": "#2f9e6e", "R04": "#a8489a", "R05": "#c43c3c",
-                "R06": "#5b6b80"}
+# 노선 색. 시도 안의 노선 순서대로 다시 쓴다(노선 번호 시작이 1·7·13)
+ROUTE_COLORS = ("#256abf", "#d9822b", "#2f9e6e", "#a8489a", "#c43c3c", "#5b6b80")
+
+
+def route_color(route_id: str) -> str:
+    return ROUTE_COLORS[(int(route_id[1:]) - 1) % len(ROUTE_COLORS)]
 
 
 def _layout(fig: go.Figure, height: int) -> None:
@@ -41,8 +44,10 @@ def route_map(stops: pd.DataFrame, route_id: str, rules: OperationRules, show_ot
     if show_others:
         others = stops[stops.route_id != route_id]
         fig.add_scatter(
-            name="주변 다른 노선 업체", x=others.x, y=others.y, mode="markers",
-            marker=dict(size=11, color=OTHER_SUPPLIER, line=dict(color="#ffffff", width=2)),
+            name="주변 다른 노선 업체", x=others.x, y=others.y, mode="markers+text",
+            text=list(others.supplier_id), textposition="top center",
+            textfont=dict(color=MUTED_INK, size=10, family=FONT["family"]),
+            marker=dict(size=11, color=[route_color(r) for r in others.route_id], line=dict(color="#ffffff", width=2)),
             hovertext=[f"{s.supplier_id} · {s.route_id}" for s in others.itertuples()],
             hovertemplate="%{hovertext}<extra></extra>",
         )
@@ -148,7 +153,7 @@ def plan_map(suppliers: Mapping[str, Supplier], baseline: Sequence[RoutePlan], c
     def path(plan: RoutePlan, name: str, dash: str | None, width: float) -> None:
         pts = [fc, *((suppliers[s].x, suppliers[s].y) for s in plan.supplier_ids), fc]
         fig.add_scatter(name=name, x=[p[0] for p in pts], y=[p[1] for p in pts], mode="lines",
-                        line=dict(color=ROUTE_COLORS[plan.route_id], width=width, dash=dash), hoverinfo="skip")
+                        line=dict(color=route_color(plan.route_id), width=width, dash=dash), hoverinfo="skip")
 
     for plan in current:
         rid, width = plan.route_id, 4 if plan.route_id == target else 2
@@ -169,7 +174,7 @@ def plan_map(suppliers: Mapping[str, Supplier], baseline: Sequence[RoutePlan], c
         name="업체", x=[suppliers[s].x for s in ids], y=[suppliers[s].y for s in ids], mode="markers+text",
         customdata=ids, text=ids, textposition="top center", textfont=dict(size=10, color=MUTED_INK),
         marker=dict(size=[16 if s == selected else 11 for s in ids],
-                    color=[ROUTE_COLORS[route_of[s].route_id] if route_of[s].active else OTHER_SUPPLIER for s in ids],
+                    color=[route_color(route_of[s].route_id) if route_of[s].active else OTHER_SUPPLIER for s in ids],
                     line=dict(color=[INK if s == selected else "#ffffff" for s in ids],
                               width=[3 if s == selected else 1.5 for s in ids])),
         hovertext=[f"{s} · {route_of[s].route_id} · 물량 {suppliers[s].base_demand}" for s in ids],
