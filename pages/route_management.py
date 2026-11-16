@@ -1,4 +1,4 @@
-"""노선 상세(Route Management): 고정 Baseline의 한 노선을 지표·경로도·제약 검토·타임라인·업체 목록으로 본다.
+"""노선 상세(Route Management): 고른 시도의 고정 Baseline 한 노선을 지표·경로도·제약 검토·타임라인·업체 목록으로 본다.
 
 값은 load_baseline() 결과를 그대로 쓰고, 시각 글자는 core/virtual_clock.py로 만든다.
 """
@@ -6,41 +6,40 @@ import pandas as pd
 import streamlit as st
 
 from core.virtual_clock import to_clock, to_clock_range, to_duration
-from ui.baseline_data import load_baseline
+from ui.baseline_data import load_baseline, load_sidos, sido_of_route
 from ui.charts import route_map, route_timeline
 from ui.components import (CHECK, CROSS, FONT, INK, MUTED_INK, SIM_PAGE, SUB_INK, kpi_cards, notice, page_title,
-                           route_statuses, section_header, sidebar, status_badges, svg_icon, unit)
-
-report = load_baseline()
-sidebar(report.versions)
-rules = report.rules
-routes = report.routes.set_index("route_id")
-route_ids = list(routes.index)
-region_of = dict(zip(route_ids, routes.sido))
-regions = list(dict.fromkeys(routes.sido))  # 각 지역의 가장 앞 노선 ID 순
-
-
-def label(rid: str) -> str:
-    statuses = route_statuses(routes.loc[rid])
-    return f"{routes.loc[rid, 'sigungu']} · {rid}" + (f" ({', '.join(statuses)})" if statuses else "")
-
+                           route_statuses, section_header, sidebar, sido_select, status_badges, svg_icon, unit)
 
 # 노선 선택. 이 화면에 처음 들어올 때만 주소창 값을 읽는다(위젯 index를 주소창 값으로 다시 계산하면
-# 지역을 두 번 바꿀 때 선택이 어긋난다). 세션·주소창 키는 앞으로 생길 시나리오 상태와 다른 이름을 쓴다.
+# 시도를 두 번 바꿀 때 선택이 어긋난다). 주소창 노선이 있으면 그 노선의 시도가 우선이고, 잘못된 값이면 첫 시도의
+# 첫 노선, 없으면 지금 고른 시도의 첫 노선이다. 세션·주소창 키는 앞으로 생길 시나리오 상태와 다른 이름을 쓴다.
 # 제목·Baseline 배지 바로 옆에 드롭다운을 붙이려고 열 비율 대신 왼쪽부터 쌓는 가로 묶음을 쓴다.
-if "baseline_route" not in st.session_state:
-    rid = st.query_params.get("route")
-    rid = rid if rid in route_ids else route_ids[0]
-    st.session_state.baseline_region, st.session_state.baseline_route = region_of[rid], rid
+if "baseline_route" not in st.session_state and "route" in st.query_params:
+    rid = st.query_params["route"]
+    sido_key = sido_of_route(rid)
+    if sido_key is None:
+        sido_key = load_sidos()[0].key
+        rid = load_baseline(sido_key).routes.route_id.iloc[0]
+    st.session_state.sido, st.session_state.baseline_route = sido_key, rid
 with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
     page_title("노선 상세")
-    region = st.selectbox("지역", regions, key="baseline_region", width=120)
-    options = [r for r in route_ids if region_of[r] == region]
-    if st.session_state.baseline_route not in options:
+    sido = sido_select()
+    report = load_baseline(sido.key)
+    routes = report.routes.set_index("route_id")
+    options = list(routes.index)
+
+    def label(rid: str) -> str:
+        statuses = route_statuses(routes.loc[rid])
+        return f"{routes.loc[rid, 'sigungu']} · {rid}" + (f" ({', '.join(statuses)})" if statuses else "")
+
+    if st.session_state.get("baseline_route") not in options:
         st.session_state.baseline_route = options[0]
-    rid = st.selectbox(f"노선 ({region})", options, key="baseline_route", format_func=label, width=240)
+    rid = st.selectbox(f"노선 ({sido.name})", options, key="baseline_route", format_func=label, width=240)
     st.caption("가상 배치 주소 · 실제 위치 아님", width="content")
 st.query_params["route"] = rid
+sidebar(report.versions)
+rules = report.rules
 notice()
 
 route = routes.loc[rid]

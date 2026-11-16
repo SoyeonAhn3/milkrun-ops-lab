@@ -5,6 +5,9 @@ from typing import Sequence
 import pandas as pd
 import streamlit as st
 
+from core.data_loader import Sido
+from ui.baseline_data import load_sidos
+
 ACCENT = "#256abf"
 INK, SUB_INK, MUTED_INK, DISABLED_INK = "#1a1a19", "#3a3936", "#52514e", "#8a8984"
 BORDER = "#e4e3de"
@@ -123,7 +126,29 @@ def sidebar(versions: Sequence[str]) -> None:
         f'<div style="font-family:{FONT}">'
         + item.format(icon=svg_icon(CLOCK, DISABLED_INK, 18), label="시나리오 기록 · Phase 3")
         + f'<div style="margin-top:28px;padding:0 8px;font-size:12px;line-height:1.6;color:{MUTED_INK}">'
-        f'데이터 기준<br>Solomon C101 앞 25곳<br>{" · ".join(versions)}</div></div>')
+        f'데이터 기준<br>Solomon C101 {sum(len(s.customers) for s in load_sidos())}곳 · 시도 {len(load_sidos())}곳<br>'
+        f'{" · ".join(versions)}</div></div>')
+
+
+def sido_select(clear: Sequence[str] = ()) -> Sido:
+    """시도 선택 상자와 FC 표시. 제목과 같은 가로 묶음 안에서 부른다.
+
+    고른 시도는 위젯과 별도의 세션 키 sido에 둔다. Streamlit은 그 화면에 그려지지 않은 위젯의 세션 값을 지우므로
+    화면끼리 이어지려면 위젯 키(sido_pick)를 매번 sido에서 채운다. 바꾸면 clear의 세션 키(이전 시도의 선택 상자 값)를 지운다.
+    """
+    sidos = {s.key: s for s in load_sidos()}
+    st.session_state.setdefault("sido", next(iter(sidos)))
+    st.session_state.sido_pick = st.session_state.sido
+
+    def changed() -> None:
+        st.session_state.sido = st.session_state.sido_pick
+        for key in clear:
+            st.session_state.pop(key, None)
+
+    key = st.selectbox("시도", list(sidos), key="sido_pick", format_func=lambda k: sidos[k].name, on_change=changed,
+                       width=120)
+    st.caption(f"FC {sidos[key].fc_sigungu} (가상)", width="content")
+    return sidos[key]
 
 
 def section_header(title: str, note: str = "", aside: str = "") -> None:

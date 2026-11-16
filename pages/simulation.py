@@ -37,7 +37,7 @@ CHECKS = [("V01", "업체 방문 완전성"), ("V02", "적재량"), ("V03", "상
 OP_KINDS = ("업체 재배정", "노선 운행 제외", "물량 변경")
 RED, GREEN, NEW_BG = "#9b2626", "#006300", "#fff4d6"
 
-base = load_simulation_base()
+base = load_simulation_base("seoul")
 rules, capacity = base.rules, base.capacity
 sidebar(base.baseline.versions)
 if "sim_draft" not in st.session_state:

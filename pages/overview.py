@@ -1,4 +1,4 @@
-"""운영 현황(Overview): 고정 Baseline 6노선의 전체 지표, 먼저 볼 노선, 노선별 현황.
+"""운영 현황(Overview): 고른 시도의 고정 Baseline 6노선의 전체 지표, 먼저 볼 노선, 노선별 현황.
 
 값은 load_baseline() 결과를 그대로 쓰고, 시각 글자는 core/virtual_clock.py로 만든다.
 """
@@ -7,13 +7,17 @@ import streamlit as st
 from core.virtual_clock import to_clock, to_duration, to_exact_duration
 from ui.baseline_data import load_baseline
 from ui.components import (CAPACITY_RISK, DEADLINE_ALERT, FONT, INK, MUTED_INK, SIM_PAGE, SUB_INK, UNDERLOADED, kpi_cards,
-                           load_bar, notice, page_title, route_statuses, section_header, sidebar, status_badges)
+                           load_bar, notice, page_title, route_statuses, section_header, sidebar, sido_select,
+                           status_badges)
 
 ROUTE_PAGE = "pages/route_management.py"
 TABLE_GRID = ("display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(96px,1fr) minmax(190px,2.3fr) "
               "repeat(5,minmax(64px,1fr));gap:10px;align-items:center;font-variant-numeric:tabular-nums")
 
-report = load_baseline()
+with st.container(horizontal=True, vertical_alignment="bottom", gap="medium"):
+    page_title("운영 현황")
+    sido = sido_select()
+report = load_baseline(sido.key)
 sidebar(report.versions)
 rules, plan, routes = report.rules, report.plan, report.routes
 
@@ -22,7 +26,6 @@ def html(body: str) -> None:
     st.html(f'<div style="font-family:{FONT};color:{INK}">{body}</div>')
 
 
-page_title("운영 현황")
 notice()
 
 kpi_cards([

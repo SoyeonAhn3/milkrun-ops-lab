@@ -27,29 +27,48 @@ def page_text(at):
 
 
 def test_load_baseline_returns_copies():
-    first = load_baseline()
+    first = load_baseline("seoul")
     first.routes.loc[0, "total_load"] = 999
-    assert load_baseline().routes.loc[0, "total_load"] == 70
+    assert load_baseline("seoul").routes.loc[0, "total_load"] == 70
 
 
 def test_route_page_opens_r01_by_default():
     at = run_page(ROUTE_PAGE)
-    assert [s.label for s in at.selectbox] == ["지역", "노선 (서울)"]   # 시나리오 선택기 없음
-    assert at.selectbox[0].options == ["서울"]
+    assert [s.label for s in at.selectbox] == ["시도", "노선 (서울)"]   # 시나리오 선택기 없음
+    assert at.selectbox[0].options == ["서울", "경기", "경남"]
     assert at.selectbox[1].options == ["서대문구 · R01", "은평구 · R02", "마포구 · R03", "강서구 · R04 (Capa 위험)",
                                        "양천구 · R05 (저적재)", "구로구 · R06"]
-    assert (at.selectbox[0].value, at.selectbox[1].value) == ("서울", "R01")
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("seoul", "R01")
 
 
-def test_route_page_route_switch_updates_query():
+def test_route_page_sido_switch_selects_first_route():
     at = run_page(ROUTE_PAGE, route="R05")
-    assert (at.selectbox[0].value, at.selectbox[1].value) == ("서울", "R05")
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("seoul", "R05")
+    for sido, first in (("gyeonggi", "R07"), ("gyeongnam", "R13"), ("seoul", "R01")):
+        at.selectbox[0].select(sido).run()
+        assert at.selectbox[1].value == first and not at.exception
     at.selectbox[1].select("R03").run()
     assert at.selectbox[1].value == "R03" and at.query_params["route"] == "R03"
 
 
 def test_route_page_unknown_route_falls_back_to_r01():
-    assert run_page(ROUTE_PAGE, route="R99").selectbox[1].value == "R01"
+    at = run_page(ROUTE_PAGE, route="R99")
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("seoul", "R01")
+
+
+def test_route_page_route_param_picks_its_sido():
+    at = run_page(ROUTE_PAGE, route="R15")
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("gyeongnam", "R15")
+    assert "FC 진주시 (가상)" in page_text(at)
+    at.selectbox[0].select("seoul").run()
+    assert at.selectbox[1].value == "R01" and at.query_params["route"] == "R01"
+
+
+def test_route_page_follows_sido_chosen_elsewhere():
+    at = run_page("pages/overview.py")
+    at.selectbox[0].select("gyeonggi").run()
+    at.switch_page(ROUTE_PAGE).run()
+    assert (at.selectbox[0].value, at.selectbox[1].value) == ("gyeonggi", "R07")
 
 
 def test_route_page_every_route_renders():
@@ -82,7 +101,7 @@ def test_route_page_r05_cards_constraints_and_notes():
                    "차량은 06:07에 S23에 도착하지만 상차 가능 시간이 12:06부터라 6시간 0분을 기다립니다.",
                    "업체 한 곳 상차에는 45분이 걸립니다.",
                    "FC 복귀 (예상) 14:29 · FC 마감 16:18 · 마감 여유 1시간 49분 · 대기 합계 6시간 0분 · 상차 1곳당 45분",
-                   "시나리오 기록 · Phase 3", "Solomon C101 앞 25곳", "baseline-v1 · demo-v1 · cost-v1"):
+                   "시나리오 기록 · Phase 3", "Solomon C101 80곳 · 시도 3곳", "baseline-v1 · demo-v1 · cost-v1"):
         assert phrase in text, phrase
     assert (at.toggle[0].label, at.toggle[0].value) == ("주변 다른 노선 업체 보기", True)
     assert not at.button and "시뮬레이션 · Phase 2" not in text
@@ -97,7 +116,7 @@ def test_sidebar_app_name_above_menu():
     assert [(e.label, e.proto.page) for e in sidebar[1:4]] == [("운영 현황", "overview"),
                                                                ("노선 상세", "route_management"),
                                                                ("시뮬레이션", "simulation")]
-    assert "시나리오 기록 · Phase 3" in sidebar[4].value and "Solomon C101 앞 25곳" in sidebar[4].value
+    assert "시나리오 기록 · Phase 3" in sidebar[4].value and "Solomon C101 80곳 · 시도 3곳" in sidebar[4].value
     assert "시뮬레이션 · Phase 2" not in sidebar[4].value
 
 
@@ -124,7 +143,18 @@ def test_app_opens_overview_first():
     at = AppTest.from_file(APP, default_timeout=30)
     at.run()
     assert not at.exception and "운영 현황" in page_text(at)
-    assert not at.selectbox                                  # 시나리오 선택기 없음
+    assert [s.label for s in at.selectbox] == ["시도"]      # 시나리오 선택기 없음
+    assert at.selectbox[0].value == "seoul" and "FC 영등포구 (가상)" in page_text(at)
+
+
+def test_overview_switches_sido():
+    at = run_page("pages/overview.py")
+    assert at.selectbox[0].label == "시도" and at.selectbox[0].options == ["서울", "경기", "경남"]
+    at.selectbox[0].select("gyeonggi").run()
+    text = page_text(at)
+    assert "FC 의정부시 (가상)" in text and "960.67" in text and "917.05" not in text
+    links = [p.proto.query_string for p in at.main.get("page_link")]
+    assert "route=R07" in links and "route=R01" not in links
 
 
 def test_overview_cards_risks_and_notes():
