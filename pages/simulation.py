@@ -12,7 +12,7 @@ import streamlit as st
 from core.analytics import load_band, utilization_pct
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
 from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
-                             risk_changes, route_deltas)
+                             preset_operations, risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
 from ui.baseline_data import load_simulation_base, sido_of_route
 from ui.charts import plan_map, route_timeline
@@ -104,6 +104,12 @@ def supplier_label(sid: str) -> str:
     return f"{sid} · 물량 {preview.suppliers[sid].base_demand}"
 
 
+def demand_supplier_label(sid: str) -> str:
+    """물량 변경 업체 선택지는 바뀌지 않는 원래 물량을 보인다. 글자가 바뀌면 브라우저가 보내는 예전 글자를 Streamlit이
+    업체를 바꾼 것으로 보고 on_demand_supplier를 불러, 입력한 물량을 덮어쓰거나 시도 전환 때 지운 값을 읽는다."""
+    return f"{sid} · 원래 물량 {base.suppliers[sid].base_demand}"
+
+
 def chosen(key: str):
     """선택 상자의 ID. 브라우저는 값을 보이는 글자로 보내는데, 물량·적재율·여유가 바뀌면 예전 글자가 새 선택지에
     없어 Streamlit이 그 글자를 그대로 값으로 준다. 선택지 글자는 ID로 시작하므로 ID로 되돌린다."""
@@ -144,7 +150,7 @@ def session_draft() -> Draft:
 
 
 def preset_label(name: str) -> str:
-    op = base.presets[name][-1]
+    op = preset_operations(name, base)[-1]
     if name == "S1":
         return f"S1 {op.route_id} 제거"
     return f"S2 {op.supplier_id} 이동" if name == "S2" else f"S3 {op.supplier_id} 물량 +30%"
@@ -214,7 +220,7 @@ with edit_col:
         ready = target is not None
     else:
         selected = st.selectbox("업체", sorted(base.suppliers), key="demand_supplier", on_change=on_demand_supplier,
-                                format_func=supplier_label)
+                                format_func=demand_supplier_label)
         if "demand_value" not in st.session_state:
             st.session_state.demand_value = preview.suppliers[selected].base_demand
         value = st.number_input("새 물량", min_value=0, max_value=capacity, step=1, key="demand_value")

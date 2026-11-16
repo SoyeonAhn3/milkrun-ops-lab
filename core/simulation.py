@@ -23,7 +23,11 @@ PRESETS = ("S1", "S2", "S3")
 
 @dataclass(frozen=True)
 class SimulationBase:
-    """바꾸지 않는 입력: 고정 Baseline 계획·업체·용량·규칙과 Baseline KPI, 캐시를 가진 솔버."""
+    """바꾸지 않는 입력: 고정 Baseline 계획·업체·용량·규칙과 Baseline KPI, 캐시를 가진 솔버.
+
+    화면은 이것을 서버 캐시에 두고, 앱이 켜진 채 코드가 바뀌면 Streamlit은 모듈만 다시 읽고 캐시는 남긴다.
+    그래서 isinstance로 종류를 가르는 조작(Operation)은 여기에 두지 않는다(예시 사례는 preset_operations가 그때 만든다).
+    """
     routes: tuple[RoutePlan, ...]
     suppliers: dict[str, Supplier]
     capacity: int
@@ -31,7 +35,6 @@ class SimulationBase:
     demo_dir: Path
     baseline: BaselineReport
     solver: RouteSolver
-    presets: dict[str, tuple[Operation, ...]]  # 예시 사례 S1(고정 개선 사례)·S2(해 미발견)·S3(불가능 입증)의 조작
 
 
 def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBase:
@@ -40,15 +43,8 @@ def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBas
                    for r in stored["routes"])
     suppliers = load_suppliers_csv(demo_dir / "suppliers.csv")
     capacity = stored["capacity"]
-    solver = RouteSolver(suppliers, capacity, rules)
-    targets = scenario_targets(routes, solver)
-    presets = {
-        "S1": tuple(operation_from_json(o) for o in read_json(demo_dir / "known_improvement.json")["operations"]),
-        "S2": (targets.move,),
-        "S3": (targets.demand,),
-    }
-    return SimulationBase(routes, suppliers, capacity, rules, demo_dir, baseline_report(demo_dir, rules), solver,
-                          presets)
+    return SimulationBase(routes, suppliers, capacity, rules, demo_dir, baseline_report(demo_dir, rules),
+                          RouteSolver(suppliers, capacity, rules))
 
 
 @dataclass(frozen=True)
@@ -253,9 +249,17 @@ def scenario_targets(routes: Sequence[RoutePlan], solver: RouteSolver) -> Scenar
     return ScenarioTargets(move, demand)
 
 
+def preset_operations(name: str, base: SimulationBase) -> tuple[Operation, ...]:
+    """예시 사례 S1(고정 개선 사례)·S2(해 미발견)·S3(불가능 입증)의 조작. 부를 때마다 지금 코드의 조작으로 만든다."""
+    if name == "S1":
+        return tuple(operation_from_json(o) for o in read_json(base.demo_dir / "known_improvement.json")["operations"])
+    targets = scenario_targets(base.routes, base.solver)
+    return {"S2": (targets.move,), "S3": (targets.demand,)}[name]
+
+
 def apply_preset(name: str, base: SimulationBase, draft: Draft) -> Draft:
     """지금 Draft를 버리고 Baseline에서 사례의 조작을 하나씩 이력에 넣은 뒤 실행한다."""
     draft = draft.reset()
-    for op in base.presets[name]:
+    for op in preset_operations(name, base):
         draft = draft.add(op, base)
     return draft.run(base)

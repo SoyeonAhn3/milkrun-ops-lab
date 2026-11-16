@@ -168,6 +168,36 @@ def send_label(at, key, label):
     at.session_state[TESTING_KEY][box.id] = lambda _value: label
 
 
+def shown_label(at, key, sid):
+    return next(o for o in at.selectbox(key=key).options if o.split(" · ")[0] == sid)
+
+
+def change_s23_demand_to_20(at):
+    """물량 변경으로 S23 10 → 20을 더한다. 브라우저는 더하기 전에 보이던 S23 선택지 글자를 계속 보낸다."""
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S23").run()
+    held = shown_label(at, "demand_supplier", "S23")
+    at.number_input(key="demand_value").set_value(20).run()
+    click(at, "add_op")
+    send_label(at, "demand_supplier", held)
+
+
+def test_sido_switch_right_after_demand_change_has_no_error():
+    at = run_page()
+    change_s23_demand_to_20(at)
+    at.selectbox(key="sido_pick").select("gyeonggi").run()
+    assert not at.exception, at.exception
+    assert at.selectbox(key="sido_pick").value == "gyeonggi"
+
+
+def test_demand_typed_right_after_demand_change_is_kept():
+    at = run_page()
+    change_s23_demand_to_20(at)
+    at.number_input(key="demand_value").set_value(30)
+    click(at, "add_op")
+    assert at.session_state["sim_draft_seoul"].operations[-1] == ChangeDemand("S23", 30)
+
+
 def test_stale_option_labels_from_browser_map_back_to_ids():
     # 물량·적재율이 바뀌면 브라우저가 들고 있던 예전 글자가 새 선택지에 없어 Streamlit은 그 글자를 그대로
     # 값으로 준다(selectbox deserialize). 화면은 그 값을 ID로 되돌려 써야 한다

@@ -1,5 +1,7 @@
 import dataclasses
 import hashlib
+import importlib
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +11,8 @@ from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assig
 from core.route_optimizer import RouteSolver
 from core.constraint_validator import RoutePlan
 from core.simulation import (Draft, ScenarioNotFound, apply_preset, compare, demand_changes, load_simulation_base,
-                             moved_suppliers, nearest_supplier, risk_changes, route_deltas, scenario_targets)
+                             moved_suppliers, nearest_supplier, preset_operations, risk_changes, route_deltas,
+                             scenario_targets)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo/seoul"
@@ -25,13 +28,24 @@ def test_scenario_targets_keep_seoul_presets(base):
     t = scenario_targets(base.routes, base.solver)
     assert t.move == MoveSupplier("S15", "R04", "R03")
     assert t.demand == ChangeDemand("S15", 52)
-    assert base.presets["S2"] == (t.move,) and base.presets["S3"] == (t.demand,)
+    assert preset_operations("S2", base) == (t.move,) and preset_operations("S3", base) == (t.demand,)
 
 
 def test_scenario_targets_stop_without_capacity_risk_route(base):
     light = {sid: dataclasses.replace(s, base_demand=1) for sid, s in base.suppliers.items()}
     with pytest.raises(ScenarioNotFound):
         scenario_targets(base.routes, base.solver.with_suppliers(light))
+
+
+def test_presets_work_after_code_reload(base, monkeypatch):
+    # 앱이 켜진 채 코드 파일이 바뀌면 Streamlit은 프로젝트 모듈을 모두 다시 읽지만 서버 캐시(base)는 남긴다.
+    # 캐시에 예전 코드로 만든 조작이 있으면 새 코드의 isinstance 판정을 통과하지 못한다
+    for name in [k for k in sys.modules if k == "core" or k.startswith("core.")]:
+        monkeypatch.delitem(sys.modules, name)
+    fresh = importlib.import_module("core.simulation")
+    assert fresh.Draft is not Draft
+    assert fresh.apply_preset("S1", base, fresh.Draft()).status == "VALIDATED"
+    assert fresh.apply_preset("S2", base, fresh.Draft()).status == "NO_SOLUTION_FOUND"
 
 
 def test_scenario_targets_raise_on_solver_error(base, monkeypatch):
