@@ -175,8 +175,8 @@ def test_regenerating_gives_identical_content(tmp_path, regenerated):
         assert csv_rows(tmp_path / name) == csv_rows(DEMO / name), name
 
 
-def test_s3_on_capacity_risk_route_is_infeasible(regenerated):
+def test_s2_finds_no_solution_and_s3_is_infeasible(regenerated):
     result, addressed = regenerated
     lines = describe_scenarios(result, addressed, RULES)
-    assert [line[:2] for line in lines] == ["S2", "S3"]
-    assert "INFEASIBLE" in lines[1]
+    assert lines == ["S2 업체 이동 S15 R04→R03: NO_SOLUTION_FOUND", "S3 물량 +30% S15 40→52 (R04): INFEASIBLE"]
+    assert "NO_SOLUTION_FOUND" in lines[0] and "INFEASIBLE" in lines[1]

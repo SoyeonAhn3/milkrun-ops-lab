@@ -8,8 +8,8 @@ from core.data_loader import load_rules
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
 from core.route_optimizer import RouteSolver
 from core.constraint_validator import RoutePlan
-from core.simulation import (Draft, apply_preset, compare, demand_changes, load_simulation_base, moved_suppliers,
-                             nearest_supplier, risk_changes, route_deltas)
+from core.simulation import (Draft, ScenarioNotFound, apply_preset, compare, demand_changes, load_simulation_base,
+                             moved_suppliers, nearest_supplier, risk_changes, route_deltas, scenario_targets)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "data/demo"
@@ -19,6 +19,19 @@ RULES = load_rules(ROOT / "data/config/operational_rules.json")
 @pytest.fixture(scope="module")
 def base():
     return load_simulation_base(DEMO, RULES)
+
+
+def test_scenario_targets_keep_seoul_presets(base):
+    t = scenario_targets(base.routes, base.solver)
+    assert t.move == MoveSupplier("S15", "R04", "R03")
+    assert t.demand == ChangeDemand("S15", 52)
+    assert base.presets["S2"] == (t.move,) and base.presets["S3"] == (t.demand,)
+
+
+def test_scenario_targets_stop_without_capacity_risk_route(base):
+    light = {sid: dataclasses.replace(s, base_demand=1) for sid, s in base.suppliers.items()}
+    with pytest.raises(ScenarioNotFound):
+        scenario_targets(base.routes, base.solver.with_suppliers(light))
 
 
 def file_hashes(folder):

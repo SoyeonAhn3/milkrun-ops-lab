@@ -40,10 +40,15 @@ def test_c101_angular_order():
                                          "S25", "S20", "S24"]
 
 
-def test_search_capacity_120_matches_exact_exploration():
-    # 기대값은 사전 탐색(OR-Tools와 독립된 정확 탐색)의 결과
+@pytest.fixture(scope="module")
+def seoul_120():
     suppliers, rules = c101()
-    r = search_capacity(suppliers, 120, rules)
+    return search_capacity(suppliers, 120, rules)
+
+
+def test_search_capacity_120_matches_exact_exploration(seoul_120):
+    # 기대값은 사전 탐색(OR-Tools와 독립된 정확 탐색)의 결과
+    r = seoul_120
     assert (r.arcs_solved, r.arcs_no_solution) == (90, 12)
     assert (r.risk_mix_candidates, r.passing_candidates) == (207, 207)
     assert [set(p.supplier_ids) for p in r.baseline.routes] == [
@@ -57,6 +62,15 @@ def test_search_capacity_120_matches_exact_exploration():
     assert r.improvement.operations[-1] == DeactivateRoute("R05")
     assert r.improvement.cost_before - r.improvement.cost_after == pytest.approx(123.89, abs=0.01)
     assert r.improvement.replay.passed
+
+
+def test_search_capacity_numbers_routes_from_first_route_no(seoul_120):
+    suppliers, rules = c101()
+    result = search_capacity(suppliers, 120, rules, first_route_no=7)
+    assert [(r.route_id, r.vehicle_id) for r in result.baseline.routes] == [
+        (f"R{n:02d}", f"V{n:02d}") for n in range(7, 13)]
+    assert [r.supplier_ids for r in result.baseline.routes] == [r.supplier_ids for r in seoul_120.baseline.routes]
+    assert result.improvement.removed_route == "R11"
 
 
 def raise_in_ortools(monkeypatch):

@@ -31,6 +31,7 @@ class SimulationBase:
     demo_dir: Path
     baseline: BaselineReport
     solver: RouteSolver
+    presets: dict[str, tuple[Operation, ...]]  # 예시 사례 S1(고정 개선 사례)·S2(해 미발견)·S3(불가능 입증)의 조작
 
 
 def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBase:
@@ -39,8 +40,15 @@ def load_simulation_base(demo_dir: Path, rules: OperationRules) -> SimulationBas
                    for r in stored["routes"])
     suppliers = load_suppliers_csv(demo_dir / "suppliers.csv")
     capacity = stored["capacity"]
-    return SimulationBase(routes, suppliers, capacity, rules, demo_dir, baseline_report(demo_dir, rules),
-                          RouteSolver(suppliers, capacity, rules))
+    solver = RouteSolver(suppliers, capacity, rules)
+    targets = scenario_targets(routes, solver)
+    presets = {
+        "S1": tuple(operation_from_json(o) for o in read_json(demo_dir / "known_improvement.json")["operations"]),
+        "S2": (targets.move,),
+        "S3": (targets.demand,),
+    }
+    return SimulationBase(routes, suppliers, capacity, rules, demo_dir, baseline_report(demo_dir, rules), solver,
+                          presets)
 
 
 @dataclass(frozen=True)
@@ -202,33 +210,43 @@ def moved_suppliers(before: Sequence[RoutePlan], after: Sequence[RoutePlan]) -> 
     return [(sid, old[sid], new[sid]) for sid in sorted(new) if old.get(sid) != new[sid]]
 
 
-def scenario_targets(routes: Sequence[RoutePlan], suppliers: Mapping[str, Supplier], capacity: int,
-                     rules: OperationRules) -> tuple[str, str, str]:
-    """S2·S3 대상: 첫 Capa 위험 노선에서 이웃 노선(앞·뒤) 업체와 가장 가까운 업체와 그 이웃 노선."""
-    loads = [sum(suppliers[s].base_demand for s in r.supplier_ids) for r in routes]
-    k = next(i for i, load in enumerate(loads) if load_band(utilization_pct(load, capacity), rules) == "CAPACITY_RISK")
-    risk = routes[k]
-    neighbors = [routes[i] for i in (k - 1, k + 1) if 0 <= i < len(routes)]
-    _, sid, target = min(
-        (distance((suppliers[a].x, suppliers[a].y), (suppliers[b].x, suppliers[b].y)), a, n.route_id)
-        for n in neighbors for a in sorted(risk.supplier_ids) for b in sorted(n.supplier_ids))
-    return sid, risk.route_id, target
+class ScenarioNotFound(RuntimeError):
+    """예시 사례 S2(해 미발견)·S3(불가능 입증)에 맞는 조작이 없다. 조건을 완화하지 않고 멈춘다."""
 
 
-def preset_operations(name: str, base: SimulationBase) -> tuple[Operation, ...]:
-    if name == "S1":
-        return tuple(operation_from_json(o) for o in read_json(base.demo_dir / "known_improvement.json")["operations"])
-    sid, risk, target = scenario_targets(base.routes, base.suppliers, base.capacity, base.rules)
-    if name == "S2":
-        return (MoveSupplier(sid, risk, target),)
-    if name == "S3":
-        return (ChangeDemand(sid, round(base.suppliers[sid].base_demand * 1.3)),)
-    raise ValueError(f"unknown preset {name}")
+@dataclass(frozen=True)
+class ScenarioTargets:
+    move: MoveSupplier  # S2: 업체 이동 하나로 해 미발견
+    demand: ChangeDemand  # S3: 물량 +30% 하나로 용량 초과(불가능 입증)
+
+
+def scenario_targets(routes: Sequence[RoutePlan], solver: RouteSolver) -> ScenarioTargets:
+    """S2·S3 대상. Capa 위험 노선의 업체를 다른 모든 운행 노선으로 옮기는 후보를
+    (대상 노선 업체까지 가장 가까운 거리, 업체, 출발, 대상) 순으로 시험해 처음 NO_SOLUTION_FOUND가 나는 이동이 S2.
+    같은 후보 순서에서 처음 나오는 업체 중 물량 +30%(round(물량 × 1.3))가 그 노선 용량을 넘는 업체가 S3."""
+    sup, cap, rules = solver.suppliers, solver.capacity, solver.rules
+    load = {r.route_id: sum(sup[s].base_demand for s in r.supplier_ids) for r in routes}
+    risky = [r for r in routes if load_band(utilization_pct(load[r.route_id], cap), rules) == "CAPACITY_RISK"]
+
+    def xy(sid: str) -> tuple[float, float]:
+        return sup[sid].x, sup[sid].y
+
+    candidates = sorted((min(distance(xy(a), xy(b)) for b in o.supplier_ids), a, r.route_id, o.route_id)
+                        for r in risky for a in r.supplier_ids for o in routes
+                        if o.route_id != r.route_id and o.active and o.supplier_ids)
+    move = next((m for m in (MoveSupplier(a, src, dst) for _, a, src, dst in candidates)
+                 if decide_status(apply_operations(routes, [m], solver)) == "NO_SOLUTION_FOUND"), None)
+    demand = next((ChangeDemand(a, round(sup[a].base_demand * 1.3))
+                   for a, src in dict.fromkeys((a, src) for _, a, src, _ in candidates)
+                   if load[src] - sup[a].base_demand + round(sup[a].base_demand * 1.3) > cap), None)
+    if move is None or demand is None:
+        raise ScenarioNotFound(f"S2 {move}, S3 {demand}: 조건에 맞는 조작이 없다")
+    return ScenarioTargets(move, demand)
 
 
 def apply_preset(name: str, base: SimulationBase, draft: Draft) -> Draft:
     """지금 Draft를 버리고 Baseline에서 사례의 조작을 하나씩 이력에 넣은 뒤 실행한다."""
     draft = draft.reset()
-    for op in preset_operations(name, base):
+    for op in base.presets[name]:
         draft = draft.add(op, base)
     return draft.run(base)

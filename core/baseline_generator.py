@@ -113,7 +113,9 @@ def find_improvement(candidate: BaselineCandidate, solver: RouteSolver) -> Impro
     return Improvement(removed, operations, replay, candidate.cost, plan_cost(replay.check.schedules.values(), rules))
 
 
-def search_capacity(suppliers: Mapping[str, Supplier], capacity: int, rules: OperationRules) -> CapacitySearch:
+def search_capacity(suppliers: Mapping[str, Supplier], capacity: int, rules: OperationRules,
+                    first_route_no: int = 1) -> CapacitySearch:
+    """노선·차량 번호는 first_route_no부터 부채꼴 각도 순(R{n:02d}, V{n:02d})."""
     solver = RouteSolver(suppliers, capacity, rules)
     ids = [sid for sid, _ in angular_order(suppliers, rules)]
     n = len(ids)
@@ -145,7 +147,7 @@ def search_capacity(suppliers: Mapping[str, Supplier], capacity: int, rules: Ope
             continue
         if {p[2] for p in pieces} != {"UNDERLOADED", "NORMAL", "CAPACITY_RISK"}:
             continue
-        routes = tuple(RoutePlan(f"R{k + 1:02d}", f"V{k + 1:02d}", p[0]) for k, p in enumerate(pieces))
+        routes = tuple(RoutePlan(f"R{n:02d}", f"V{n:02d}", p[0]) for n, p in enumerate(pieces, first_route_no))
         candidates.append(BaselineCandidate(cuts, routes, sum(p[1] for p in pieces)))
     candidates.sort(key=lambda c: (c.cost, c.cuts))
 

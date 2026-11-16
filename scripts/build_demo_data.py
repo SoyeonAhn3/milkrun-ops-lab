@@ -17,7 +17,7 @@ from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_a
                               load_sidos, parse_solomon, sido_suppliers, write_suppliers_csv)
 from core.reassignment import MoveSupplier, Operation, apply_operations
 from core.route_optimizer import RouteSolver
-from core.simulation import scenario_targets
+from core.simulation import decide_status, scenario_targets
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -153,28 +153,17 @@ def write_demo_files(result: CapacitySearch, suppliers: Mapping[str, Supplier], 
 
 
 def describe_scenarios(result: CapacitySearch, suppliers: Mapping[str, Supplier], rules: OperationRules) -> list[str]:
-    """S2(Capa 위험 노선 업체를 이웃 노선으로 이동)와 S3(그 업체 물량 +30%)를 한 번 실행한 결과 한 줄씩."""
-    capacity, routes = result.capacity, result.baseline.routes
-    sid, risk_id, target = scenario_targets(routes, suppliers, capacity, rules)
-    risk = next(r for r in routes if r.route_id == risk_id)
-
-    replay = apply_operations(routes, [MoveSupplier(sid, risk_id, target)], RouteSolver(suppliers, capacity, rules))
-    s2 = f"S2 업체 이동 {sid} {risk_id}→{target}: "
-    if replay.passed:
-        s2 += (f"검증 통과, 예상 총비용 {result.baseline.cost:.2f} → "
-               f"{plan_cost(replay.check.schedules.values(), rules):.2f}")
-    elif replay.check is None:
-        s2 += "해 확보 실패 — " + ", ".join(f"{rid} {r.status} ({r.detail})" for rid, r in replay.route_results.items()
-                                       if r.status != "FOUND")
-    else:
-        s2 += "검증 실패 — " + ", ".join(f"{v.code} {v.route_id} {v.supplier_id}" for v in replay.check.violations)
-
-    old = suppliers[sid].base_demand
-    new = round(old * 1.3)
-    changed = {**suppliers, sid: dataclasses.replace(suppliers[sid], base_demand=new)}
-    solved = RouteSolver(changed, capacity, rules).solve(risk.supplier_ids)
-    s3 = f"S3 물량 +30% {sid} {old}→{new} ({risk_id}): {solved.status}" + (f" — {solved.detail}" if solved.detail else "")
-    return [s2, s3]
+    """예시 사례 S2(업체 이동 하나)와 S3(물량 +30% 하나)를 한 번 실행한 상태 한 줄씩. 대상은 화면과 같은 규칙."""
+    routes = result.baseline.routes
+    solver = RouteSolver(suppliers, result.capacity, rules)
+    targets = scenario_targets(routes, solver)
+    move, demand = targets.move, targets.demand
+    demand_route = next(r.route_id for r in routes if demand.supplier_id in r.supplier_ids)
+    s2 = decide_status(apply_operations(routes, [move], solver))
+    s3 = decide_status(apply_operations(routes, [demand], solver))
+    return [f"S2 업체 이동 {move.supplier_id} {move.from_route}→{move.to_route}: {s2}",
+            f"S3 물량 +30% {demand.supplier_id} {suppliers[demand.supplier_id].base_demand}→{demand.new_demand} "
+            f"({demand_route}): {s3}"]
 
 
 def main() -> None:

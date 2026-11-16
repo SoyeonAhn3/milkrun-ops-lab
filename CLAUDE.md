@@ -39,8 +39,8 @@
 - `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`). SQL은 방문 표 이름을 받고(`kpi_frames`), 시뮬레이션 계획은 같은 SQL을 메모리 DB `draft_stops`로 돌린다(`plan_kpis`). 업체 0곳 운행 노선도 1행. 노선 행에 가장 작은 상차 시작 여유 `min_pickup_slack`(방문 없으면 NULL)
 - `core/route_optimizer.py`: OR-Tools 단일 노선 방문 순서 계산(`RouteSolver`, 업체·물량 묶음별 캐시, 물량만 바꾼 솔버 `with_suppliers`가 캐시 공유). 100배 정수화·이동시간 올림, 시간제한 없음(결정적). 결과는 FOUND / NO_SOLUTION_FOUND / INFEASIBLE(수요 > 용량) / ERROR이고, FOUND는 독립 검증을 통과한 것만
 - `core/reassignment.py`: 사용자 조작 재생. `MoveSupplier`, `DeactivateRoute`, `ChangeDemand`를 차례로 적용(`assign`: 솔버 없는 배정·물량, 잘못된 조작은 `ValueError`)하고 손댄 노선만 다시 계산한 뒤 전체 검증(`apply_operations` → `ReplayResult`). 고정 파일 조작 읽기 `operation_from_json`
-- `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
-- `core/simulation.py`: 시뮬레이션 계산. `load_simulation_base`(Baseline 계획·업체·솔버·KPI), `Draft`(조작 목록 + revision + 마지막 결과: add/undo/reset/run, status, can_save), 상태 판정 `decide_status`, Baseline 비교 `compare`(`Comparison.diff`: 예상 − 기존), 물량 바꾼 업체 `demand_changes`(경로 KPI 없는 결과에도), 손댄 노선 전후 `route_deltas`(동선 확인 필요), 위험 변화 `risk_changes`, 가까운 업체 거리 `nearest_supplier`, 옮긴 업체 `moved_suppliers`, 예시 사례 S1~S3(`scenario_targets`는 데모 스크립트와 공유, `apply_preset`)
+- `core/baseline_generator.py`: FC 기준 각도 정렬, 부채꼴 6노선 Baseline 전수 탐색(`search_capacity`, 노선·차량 번호는 `first_route_no`부터), 저적재 노선 제거 개선 사례 탐색(`find_improvement`), 노선별 가상 주소 배정(`assign_addresses`)
+- `core/simulation.py`: 시뮬레이션 계산. `load_simulation_base`(Baseline 계획·업체·솔버·KPI·예시 사례 조작 `presets`), `Draft`(조작 목록 + revision + 마지막 결과: add/undo/reset/run, status, can_save), 상태 판정 `decide_status`, Baseline 비교 `compare`(`Comparison.diff`: 예상 − 기존), 물량 바꾼 업체 `demand_changes`(경로 KPI 없는 결과에도), 손댄 노선 전후 `route_deltas`(동선 확인 필요), 위험 변화 `risk_changes`, 가까운 업체 거리 `nearest_supplier`, 옮긴 업체 `moved_suppliers`, 예시 사례 S1~S3(`scenario_targets`: Capa 위험 노선 업체의 이동을 가까운 순으로 시험해 처음 해 미발견이 S2, 물량 +30%가 용량을 넘는 첫 업체가 S3, 없으면 `ScenarioNotFound`. 데모 스크립트와 공유, `apply_preset`)
 - `app.py`: Streamlit 진입점. `st.navigation`에 화면(운영 현황(기본), 노선 상세, 시뮬레이션)을 등록하고 고른 화면을 실행한다. 기본 메뉴는 숨기고(`position="hidden"`) 메뉴 링크는 공통 사이드바가 그린다. 실행은 저장소 루트에서 `streamlit run app.py`
 - `.streamlit/config.toml`: 테마(밝은 바탕, 강조색 `#256abf`, 글꼴 Noto Sans KR)
 - `ui/baseline_data.py`: `load_baseline()` — `st.cache_data`로 캐시한 `BaselineReport`. 시나리오 인자 없는 유일한 Baseline 입구이고 호출마다 복사본을 준다. 시뮬레이션 고정 입력 `load_simulation_base()`는 솔버 캐시를 세션 사이에 나누려고 `st.cache_resource` 하나
@@ -49,7 +49,7 @@
 - `pages/route_management.py`: 노선 상세. 제목·배지 바로 옆 지역·노선 드롭다운(세션 키 `baseline_region`·`baseline_route`, 주소창 `route`), KPI 5개, `이 노선 시뮬레이션` 링크(주소창 `route`로 출발 노선 전달), 경로도, 제약 검토, 타임라인, 업체 목록. 계산하지 않는다
 - `pages/simulation.py`: 시뮬레이션(Simulation Studio). Draft는 세션 `sim_draft`. 맨 위 상태 배지·예시 사례 S1~S3·Undo·초기화·회색 `저장 · Phase 3` → 세 칸(변경 작업 | 전체 경로도 | 노선 현황) → 손댄 노선 전후 → 전체 비교·위험 변화 → 탭(타임라인, 노선 변경, 제약 검사). Baseline은 화면 글에서 `기존`, 계산 결과는 `예상`. 선택 상자 값은 브라우저가 보이는 글자로 보낼 수 있어 `chosen`으로 ID로 되돌린다. 계산은 `core.simulation`만 부른다
 - `ui/charts.py`: Plotly 그림. 경로도(`route_map`: 노선 자동 확대·축 1:1, 방문 순서 번호, 주변 다른 노선 업체 켜고 끄기)와 방문 순서 타임라인(`route_timeline`: 이동·대기·상차·상차 가능 시간 막대, 가상 시각 눈금과 마감선), 시뮬레이션의 전체 노선 경로도(`plan_map`: 노선 색 `ROUTE_COLORS`, 실행 뒤 바뀐 노선은 기존 점선 + 예상 실선, 고른 업체·대상 노선 강조). 시안 색을 따른다
-- `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 결과 출력(대상은 `core.simulation.scenario_targets`, 화면 예시 사례와 같은 규칙). 다시 돌려도 같은 파일이 나온다
+- `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 용량 후보 비교표 출력 → 용량 선택(통과 못 하면 `CapacityNotFound`로 멈춤) → 가상 주소 → `data/demo/` 4개 파일 → S2·S3 상태 출력(`describe_scenarios`, 대상은 `core.simulation.scenario_targets`, 화면 예시 사례와 같은 규칙). 다시 돌려도 같은 파일이 나온다
 - `data/demo/suppliers.csv`: 업체 25곳(원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
 - `data/demo/vehicles.csv`: 차량 6대와 노선·용량·비용 기준. 생성 결과
 - `data/demo/baseline_routes.json`: 고정 Baseline 6노선(방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
@@ -63,7 +63,7 @@
 - `tests/test_reassignment.py`: 이동 시 영향 노선만 재계산, 업체 남은 노선 제외는 V09, 통합 성공, 물량 변경 재계산·용량 초과, 잘못된 조작 거부, 고정 파일 조작 읽기
 - `tests/test_charts.py`: 경로도 번호 = 방문 순서, 자동 확대 범위·축 비율, 다른 노선 업체 켜고 끄기, 타임라인 막대 = 저장된 방문 시각, 대기 없는 노선에 빈 대기 막대 없음, 전체 경로도(실행 전 기존 경로·점 색, 실행 뒤 기존 점선·예상 실선, 강조)
 - `tests/test_pages.py`: AppTest 화면 테스트. Baseline 캐시 복사본, 운영 현황 첫 화면·KPI·위험 카드·표 행 순서·노선 링크, 노선 상세 기본 R01·지역 전환·잘못된 주소창 값·6노선 렌더·R05 업체 표와 문구, 사이드바 앱 이름이 메뉴 위·시뮬레이션 링크, 현황 화면의 시뮬레이션 링크, 아이콘이 HTML 필터를 통과
-- `tests/test_simulation.py`: S1 재현·Undo V11·V09, S2 해 미발견·S3 불가능, 손댄 노선만 재계산·누적 재계산, revision과 저장 잠김, 초기화, 수요 비교 조건, 해 없는 결과의 물량 변화, 비교 차이, 옮긴 업체, 솔버 예외 ERROR, Baseline 불변, 비용 검산, 노선 전후(물량만 바꾼 노선 포함)·동선 확인 필요, 위험 변화, 가까운 업체
+- `tests/test_simulation.py`: S1 재현·Undo V11·V09, S2 해 미발견·S3 불가능, S2·S3 대상 규칙(서울 그대로, 없으면 멈춤), 손댄 노선만 재계산·누적 재계산, revision과 저장 잠김, 초기화, 수요 비교 조건, 해 없는 결과의 물량 변화, 비교 차이, 옮긴 업체, 솔버 예외 ERROR, Baseline 불변, 비용 검산, 노선 전후(물량만 바꾼 노선 포함)·동선 확인 필요, 위험 변화, 가까운 업체
 - `tests/test_simulation_page.py`: AppTest 시뮬레이션 화면. Draft 배지, S1·S2·S3 버튼, 재편집 뒤 미검증·저장 잠김, Undo V11, 가능한 조작만 선택지, 비워진 출발 노선, 주소창 출발 노선, 현황 화면 불변, 화면 이동 뒤 Draft 유지, 선택지 정보·거리 가늠값, 노선 전후·위험·기존/예상 문구, 경로도·타임라인, 빠진 업체 취소선, 예전 선택지 글자 → ID, 이전 결과에 검증 통과 문구 없음, 버튼이 세션의 최신 Draft로 동작, 물량 입력이 사례 물량을 따름
-- `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
-- `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S3 불가능
+- `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 노선 번호 시작, 주소 배정, 주소 후보 파일, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
+- `tests/test_demo_data.py`: 용량 선택 규칙, 고정 파일 검사(6노선·25곳 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S2 해 미발견·S3 불가능
