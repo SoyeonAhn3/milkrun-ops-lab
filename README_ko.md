@@ -103,7 +103,7 @@ milkrun-ops-lab/
 ├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세), simulation.py(시뮬레이션)
 ├── ui/                        # Baseline 캐시, 공통 화면 요소, Plotly 차트
 ├── core/                      # 계산 코드, 화면 없음
-│   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 업체 CSV
+│   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 시도 정의, 업체 CSV
 │   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09와 V11
 │   ├── analytics.py           # 적재율 구간, cost-v1, DuckDB 테이블과 KPI SQL
 │   ├── virtual_clock.py       # 시간 단위 → 가상 시각 표기
@@ -114,8 +114,8 @@ milkrun-ops-lab/
 ├── scripts/build_demo_data.py # data/demo/ 생성
 ├── data/
 │   ├── raw/c101.txt           # 원본 벤치마크, 고치지 않음
-│   ├── config/                # 운영 규칙, 가상 주소 후보
-│   └── demo/                  # 고정 Baseline과 개선 사례(생성 결과)
+│   ├── config/                # 운영 규칙, 시도 정의(sido.json)와 가상 주소 후보
+│   └── demo/<시도>/           # 시도별(seoul, gyeonggi, gyeongnam) 고정 Baseline과 개선 사례(생성 결과)
 ├── tests/                     # pytest
 ├── plan/                      # MVP 기획서
 ├── docs/phases/               # Phase 완료 기록

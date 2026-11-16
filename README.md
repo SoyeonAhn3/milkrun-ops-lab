@@ -103,7 +103,7 @@ milkrun-ops-lab/
 ├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management), simulation.py (Simulation Studio)
 ├── ui/                        # baseline cache, shared screen parts, Plotly charts
 ├── core/                      # calculation, no UI
-│   ├── data_loader.py         # raw benchmark, rules, supplier CSV
+│   ├── data_loader.py         # raw benchmark, rules, sido definitions, supplier CSV
 │   ├── constraint_validator.py# independent time/load reconstruction, V01–V09 and V11
 │   ├── analytics.py           # utilization bands, cost-v1, DuckDB tables and KPI SQL
 │   ├── virtual_clock.py       # time units → virtual clock text
@@ -114,8 +114,8 @@ milkrun-ops-lab/
 ├── scripts/build_demo_data.py # builds data/demo/
 ├── data/
 │   ├── raw/c101.txt           # original benchmark, never edited
-│   ├── config/                # operating rules, virtual address candidates
-│   └── demo/                  # fixed baseline and improvement case (generated)
+│   ├── config/                # operating rules, sido definitions (sido.json) with virtual address candidates
+│   └── demo/<sido>/           # per sido (seoul, gyeonggi, gyeongnam): fixed baseline and improvement case (generated)
 ├── tests/                     # pytest
 ├── plan/                      # MVP plan
 ├── docs/phases/               # phase completion records
