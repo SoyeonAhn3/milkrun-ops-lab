@@ -192,10 +192,10 @@ def test_buttons_act_on_latest_draft_in_session():
     # 다시 그리기가 끊기면 이전 화면에서 등록한 콜백이 불린다. 콜백은 그때의 Draft가 아니라 세션의 Draft를 써야 한다
     at = run_page(route="R04")
     click(at, "add_op")  # 첫 조작으로 실행 버튼을 켠다
-    draft = at.session_state["sim_draft"]
-    at.session_state["sim_draft"] = draft.add(ChangeDemand("S01", 11), load_simulation_base(DEMO, RULES))
+    draft = at.session_state["sim_draft_seoul"]
+    at.session_state["sim_draft_seoul"] = draft.add(ChangeDemand("S01", 11), load_simulation_base(DEMO, RULES))
     text = page_text(click(at, "run"))
-    assert len(at.session_state["sim_draft"].operations) == 2 and "S01 물량 10 → 11" in text
+    assert len(at.session_state["sim_draft_seoul"].operations) == 2 and "S01 물량 10 → 11" in text
 
 
 def test_demand_input_follows_preset_demand():
@@ -205,3 +205,41 @@ def test_demand_input_follows_preset_demand():
     assert at.number_input(key="demand_value").value == 40
     click(at, "preset_S3")  # S15 물량이 52가 된다
     assert at.number_input(key="demand_value").value == 52
+
+
+def test_preset_labels_follow_sido():
+    at = run_page()
+    assert [b.label for b in at.button if b.key.startswith("preset_")] == ["S1 R05 제거", "S2 S15 이동", "S3 S15 물량 +30%"]
+    at.selectbox(key="sido_pick").select("gyeonggi").run()
+    assert [b.label for b in at.button if b.key.startswith("preset_")] == ["S1 R11 제거", "S2 S31 이동", "S3 S33 물량 +30%"]
+
+
+def test_each_sido_keeps_its_own_draft():
+    at = click(run_page(), "preset_S1")
+    at.selectbox(key="sido_pick").select("gyeongnam").run()
+    assert "현재안 미검증" in page_text(at) and "아직 변경이 없습니다." in page_text(at)
+    click(at, "preset_S2")
+    assert "실행 가능 여부 미확정" in page_text(at)
+    at.selectbox(key="sido_pick").select("seoul").run()
+    assert "793.16" in page_text(at) and len(at.session_state["sim_draft_gyeongnam"].operations) == 1
+
+
+def test_route_param_from_other_sido_and_manual_switch():
+    at = run_page(route="R09")
+    assert (at.selectbox(key="sido_pick").value, at.selectbox(key="sim_from_route").value) == ("gyeonggi", "R09")
+    at.selectbox(key="sido_pick").select("seoul").run()
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.radio(key="op_kind").set_value("업체 재배정").run()
+    assert at.selectbox(key="sido_pick").value == "seoul" and at.selectbox(key="sim_from_route").value == "R01"
+
+
+def test_stale_choices_reset_on_sido_switch():
+    at = run_page()
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S15").run()
+    at.selectbox(key="sido_pick").select("gyeongnam").run()
+    assert not at.exception
+    gyeongnam = load_simulation_base(ROOT / "data/demo/gyeongnam", RULES)
+    sid = at.selectbox(key="demand_supplier").value
+    assert sid in gyeongnam.suppliers
+    assert at.number_input(key="demand_value").value == gyeongnam.suppliers[sid].base_demand

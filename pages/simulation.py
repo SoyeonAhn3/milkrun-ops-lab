@@ -1,7 +1,7 @@
 """시뮬레이션(Simulation Studio): Baseline에서 업체 이동·노선 운행 제외·물량 변경을 쌓고 검증해 비교한다.
 
 위쪽은 변경 작업 | 전체 경로도 | 노선 현황, 아래는 손댄 노선 전후 → 전체 비교와 위험 변화 → 타임라인·노선 변경·제약 검사.
-Draft는 세션(sim_draft)에 두고, 계산은 core.simulation만 부른다. 적재 미리보기는 솔버 없이 배정만 적용한 값이다.
+고른 시도의 노선·업체만 다룬다. Draft는 시도마다 세션(sim_draft_<시도 key>)에 따로 두고, 계산은 core.simulation만 부른다. 적재 미리보기는 솔버 없이 배정만 적용한 값이다.
 선택지는 현재안에서 가능한 조작만 담으므로 Draft.add의 ValueError는 화면에서 나지 않는다(나면 버그).
 """
 import html
@@ -14,12 +14,11 @@ from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assig
 from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
                              risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
-from ui.baseline_data import load_simulation_base
+from ui.baseline_data import load_simulation_base, sido_of_route
 from ui.charts import plan_map, route_timeline
 from ui.components import (DEADLINE_ALERT, DRAFT_BADGE, FLASK, FONT, INK, LOAD_BAND_STATUS, MUTED_INK, SUB_INK,
-                           load_bar, notice, page_title, section_header, sidebar, status_badges)
+                           load_bar, notice, page_title, section_header, sidebar, sido_select, status_badges)
 
-PRESET_LABELS = {"S1": "S1 R05 제거", "S2": "S2 S15 이동", "S3": "S3 S15 물량 +30%"}
 STATUS_TEXT = {"DRAFT": "현재안 미검증", "VALIDATED": "실행 가능 · 최적성 미보장", "INVALID": "검증 실패",
                "NO_SOLUTION_FOUND": "실행 가능 여부 미확정", "INFEASIBLE": "현재 배정·제약에서 불가능",
                "ERROR": "계산 오류"}
@@ -37,12 +36,26 @@ CHECKS = [("V01", "업체 방문 완전성"), ("V02", "적재량"), ("V03", "상
 OP_KINDS = ("업체 재배정", "노선 운행 제외", "물량 변경")
 RED, GREEN, NEW_BG = "#9b2626", "#006300", "#fff4d6"
 
-base = load_simulation_base("seoul")
+# 주소창 노선(노선 상세의 `이 노선 시뮬레이션`)은 한 번만 쓰고 지운다. 남겨 두면 다시 그릴 때 시도를 되돌린다
+if "route" in st.query_params:
+    route_param = st.query_params["route"]
+    del st.query_params["route"]
+    if sido_of_route(route_param) is not None:
+        st.session_state.sido = sido_of_route(route_param)
+        st.session_state.sim_from_route = route_param
+
+# 맨 위 줄: 제목·시도를 먼저 그리고, 상태 배지는 고른 시도의 Draft를 읽은 뒤 같은 줄에 붙인다
+title_row = st.container(horizontal=True, vertical_alignment="center", gap="small")
+with title_row:
+    page_title("시뮬레이션", DRAFT_BADGE, FLASK)
+    sido = sido_select(clear=("move_supplier", "move_target", "deactivate_route", "demand_supplier", "demand_value"))
+base = load_simulation_base(sido.key)
+DRAFT_KEY = f"sim_draft_{sido.key}"
 rules, capacity = base.rules, base.capacity
 sidebar(base.baseline.versions)
-if "sim_draft" not in st.session_state:
-    st.session_state.sim_draft = Draft()
-draft: Draft = st.session_state.sim_draft
+if DRAFT_KEY not in st.session_state:
+    st.session_state[DRAFT_KEY] = Draft()
+draft: Draft = st.session_state[DRAFT_KEY]
 preview = assign(base.routes, draft.operations, base.suppliers)
 plans = {r.route_id: r for r in preview.routes}
 result = draft.result
@@ -116,16 +129,24 @@ def describe(op) -> str:
 
 
 # ---- 조작(버튼 콜백). 콜백은 화면을 그리기 전에 돌므로 아래 화면은 바뀐 Draft를 그린다.
-# 다시 그리기가 끊기면 이전 화면의 콜백이 불리므로, 콜백은 그려 둔 draft가 아니라 세션의 Draft를 읽는다 ----
+# 다시 그리기가 끊기면 이전 화면의 콜백이 불리므로, 콜백은 그려 둔 draft가 아니라 세션의 Draft를 읽는다.
+# 콜백은 그려 둘 때의 시도(base, DRAFT_KEY)를 쓰므로 다른 시도의 Draft에 쓰지 않는다 ----
 def set_draft(new: Draft) -> None:
-    st.session_state.sim_draft = new
+    st.session_state[DRAFT_KEY] = new
     if "demand_supplier" in st.session_state:  # 물량 입력은 고른 업체의 현재 물량을 따른다
         st.session_state.demand_value = assign(base.routes, new.operations, base.suppliers).suppliers[
             chosen("demand_supplier")].base_demand
 
 
 def session_draft() -> Draft:
-    return st.session_state.sim_draft
+    return st.session_state[DRAFT_KEY]
+
+
+def preset_label(name: str) -> str:
+    op = base.presets[name][-1]
+    if name == "S1":
+        return f"S1 {op.route_id} 제거"
+    return f"S2 {op.supplier_id} 이동" if name == "S2" else f"S3 {op.supplier_id} 물량 +30%"
 
 
 def on_preset(name: str) -> None:
@@ -150,15 +171,14 @@ def on_demand_supplier() -> None:
 # ---- 맨 위 줄 ----
 status = draft.status
 bg, fg = STATUS_COLORS[status]
-with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-    page_title("시뮬레이션", DRAFT_BADGE, FLASK)
+with title_row:
     st.html(pill(status_label(status), bg, fg), width="content")
     st.caption("저장 가능 · 기록은 Phase 3" if draft.can_save else "저장 잠김", width="content")
 notice()
 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     st.caption("예시 사례", width="content")
     for name in PRESETS:
-        st.button(PRESET_LABELS[name], key=f"preset_{name}", on_click=on_preset, args=(name,))
+        st.button(preset_label(name), key=f"preset_{name}", on_click=on_preset, args=(name,))
     st.space("stretch")
     st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().undo()))
     st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().reset()))
@@ -175,9 +195,7 @@ with edit_col:
     kind = st.radio("작업 종류", OP_KINDS, key="op_kind", label_visibility="collapsed")
     if kind == "업체 재배정":
         sources = [r.route_id for r in preview.routes if r.supplier_ids]
-        if "sim_from_route" not in st.session_state:  # 처음 들어올 때만 주소창 값을 읽는다
-            st.session_state.sim_from_route = st.query_params.get("route")
-        if st.session_state.sim_from_route not in sources:
+        if st.session_state.get("sim_from_route") not in sources:
             st.session_state.sim_from_route = sources[0]
         source = st.selectbox("출발 노선", sources, key="sim_from_route", format_func=route_label)
         selected = st.selectbox("업체", plans[source].supplier_ids, key="move_supplier", format_func=supplier_label)
