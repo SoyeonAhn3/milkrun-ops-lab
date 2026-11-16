@@ -1,0 +1,57 @@
+{
+  "sidos": [
+    {
+      "key": "seoul",
+      "name": "서울",
+      "customers": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
+      "first_route_no": 1,
+      "fc_sigungu": "영등포구",
+      "candidates": [
+        {"sigungu": "서대문구", "bearing_deg": 58.5},
+        {"sigungu": "은평구", "bearing_deg": 71.1},
+        {"sigungu": "마포구", "bearing_deg": 83.7},
+        {"sigungu": "강서구", "bearing_deg": 146.6},
+        {"sigungu": "양천구", "bearing_deg": 201.6},
+        {"sigungu": "종로구", "bearing_deg": 35.7},
+        {"sigungu": "구로구", "bearing_deg": 257.4},
+        {"sigungu": "중구", "bearing_deg": 25.1}
+      ]
+    },
+    {
+      "key": "gyeonggi",
+      "name": "경기",
+      "customers": [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52],
+      "first_route_no": 7,
+      "fc_sigungu": "의정부시",
+      "candidates": [
+        {"sigungu": "파주시", "bearing_deg": 173.8},
+        {"sigungu": "고양시", "bearing_deg": 206.5},
+        {"sigungu": "김포시", "bearing_deg": 206.0},
+        {"sigungu": "부천시", "bearing_deg": 227.9},
+        {"sigungu": "광명시", "bearing_deg": 242.7},
+        {"sigungu": "시흥시", "bearing_deg": 242.9},
+        {"sigungu": "안양시", "bearing_deg": 259.9},
+        {"sigungu": "과천시", "bearing_deg": 263.3}
+      ]
+    },
+    {
+      "key": "gyeongnam",
+      "name": "경남",
+      "customers": [70, 71, 73, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100],
+      "first_route_no": 13,
+      "fc_sigungu": "진주시",
+      "candidates": [
+        {"sigungu": "거제시", "bearing_deg": 324.5},
+        {"sigungu": "고성군", "bearing_deg": 310.4},
+        {"sigungu": "통영시", "bearing_deg": 309.3},
+        {"sigungu": "창원시", "bearing_deg": 5.8},
+        {"sigungu": "김해시", "bearing_deg": 4.3},
+        {"sigungu": "양산시", "bearing_deg": 11.5},
+        {"sigungu": "함안군", "bearing_deg": 20.7},
+        {"sigungu": "밀양시", "bearing_deg": 31.8},
+        {"sigungu": "의령군", "bearing_deg": 48.5},
+        {"sigungu": "창녕군", "bearing_deg": 49.3}
+      ]
+    }
+  ]
+}

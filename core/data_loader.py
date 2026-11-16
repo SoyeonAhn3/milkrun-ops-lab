@@ -3,7 +3,7 @@ import csv
 import json
 from dataclasses import astuple, dataclass, fields
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Mapping
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,17 @@ class AddressCandidate:
     bearing_deg: float
 
 
+@dataclass(frozen=True)
+class Sido:
+    """시도 하나: FC 1곳·6노선. customers는 원본 고객 번호, 노선 번호는 first_route_no부터."""
+    key: str
+    name: str
+    customers: tuple[int, ...]
+    first_route_no: int
+    fc_sigungu: str
+    candidates: tuple[AddressCandidate, ...]
+
+
 SUPPLIER_COLUMNS = tuple(f.name for f in fields(Supplier))
 
 
@@ -73,12 +84,16 @@ def _numeric_row(line: str) -> list[float] | None:
         return None
 
 
-def parse_solomon(path: Path, n_customers: int = 25) -> tuple[Depot, list[Supplier]]:
+def supplier_id(no: int) -> str:
+    return f"S{no:02d}"
+
+
+def parse_solomon(path: Path) -> tuple[Depot, list[Supplier]]:
     rows = [r for r in map(_numeric_row, path.read_text(encoding="utf-8").splitlines()) if r]
-    depot_row, customer_rows = rows[0], rows[1:1 + n_customers]
+    depot_row, customer_rows = rows[0], rows[1:]
     depot = Depot(x=depot_row[1], y=depot_row[2], due=depot_row[5])
     suppliers = [
-        Supplier(f"S{int(no):02d}", x, y, int(demand), ready, due, service)
+        Supplier(supplier_id(int(no)), x, y, int(demand), ready, due, service)
         for no, x, y, demand, ready, due, service in customer_rows
     ]
     return depot, suppliers
@@ -97,6 +112,18 @@ def load_rules(path: Path) -> OperationRules:
 def load_address_candidates(path: Path) -> list[AddressCandidate]:
     data = read_json(path)
     return [AddressCandidate(**c) for c in data["candidates"]]
+
+
+def load_sidos(path: Path) -> tuple[Sido, ...]:
+    return tuple(
+        Sido(key=s["key"], name=s["name"], customers=tuple(s["customers"]), first_route_no=s["first_route_no"],
+             fc_sigungu=s["fc_sigungu"],
+             candidates=tuple(AddressCandidate(s["name"], c["sigungu"], c["bearing_deg"]) for c in s["candidates"]))
+        for s in read_json(path)["sidos"])
+
+
+def sido_suppliers(suppliers: Mapping[str, Supplier], sido: Sido) -> dict[str, Supplier]:
+    return {supplier_id(n): suppliers[supplier_id(n)] for n in sido.customers}
 
 
 def write_suppliers_csv(suppliers: Iterable[Supplier], path: Path) -> None:

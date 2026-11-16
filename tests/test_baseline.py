@@ -5,7 +5,8 @@ import pytest
 
 from core.baseline_generator import BaselineCandidate, angular_order, assign_addresses, find_improvement, search_capacity
 from core.constraint_validator import RoutePlan
-from core.data_loader import AddressCandidate, Supplier, load_address_candidates, load_rules, parse_solomon
+from core.data_loader import (AddressCandidate, Supplier, load_address_candidates, load_rules, load_sidos, parse_solomon,
+                              sido_suppliers)
 from core.reassignment import DeactivateRoute, MoveSupplier
 from core.route_optimizer import RouteSolver
 
@@ -14,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def c101():
     _, suppliers = parse_solomon(ROOT / "data/raw/c101.txt")
-    return {s.supplier_id: s for s in suppliers}, load_rules(ROOT / "data/config/operational_rules.json")
+    seoul = load_sidos(ROOT / "data/config/sido.json")[0]
+    return sido_suppliers({s.supplier_id: s for s in suppliers}, seoul), load_rules(ROOT / "data/config/operational_rules.json")
 
 
 def at_angle(sid, deg):

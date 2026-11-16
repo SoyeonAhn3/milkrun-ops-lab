@@ -2,7 +2,8 @@ import hashlib
 import subprocess
 from pathlib import Path
 
-from core.data_loader import Supplier, load_rules, load_suppliers_csv, parse_solomon, write_suppliers_csv
+from core.data_loader import (Supplier, load_rules, load_sidos, load_suppliers_csv, parse_solomon, sido_suppliers,
+                              write_suppliers_csv)
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data/raw/c101.txt"
@@ -19,12 +20,33 @@ def test_raw_file_is_excluded_from_line_ending_conversion():
     assert out.strip().endswith("text: unset")
 
 
-def test_parse_solomon_reads_fc_and_first_25_suppliers():
+def test_parse_solomon_reads_fc_and_all_100_suppliers():
     depot, suppliers = parse_solomon(RAW)
     assert (depot.x, depot.y, depot.due) == (40, 50, 1236)
-    assert [s.supplier_id for s in suppliers] == [f"S{i:02d}" for i in range(1, 26)]
+    assert [s.supplier_id for s in suppliers] == [f"S{i:02d}" for i in range(1, 101)]
+    assert suppliers[-1].supplier_id == "S100"
     assert suppliers[0] == Supplier("S01", 45, 68, 10, 912, 967, 90)
-    assert sum(s.base_demand for s in suppliers) == 460
+    assert sum(s.base_demand for s in suppliers[:25]) == 460
+
+
+def test_sido_file_defines_three_disjoint_sidos():
+    sidos = load_sidos(ROOT / "data/config/sido.json")
+    assert [(s.key, s.name, s.first_route_no, s.fc_sigungu) for s in sidos] == [
+        ("seoul", "서울", 1, "영등포구"), ("gyeonggi", "경기", 7, "의정부시"), ("gyeongnam", "경남", 13, "진주시")]
+    numbers = [n for s in sidos for n in s.customers]
+    assert len(numbers) == len(set(numbers)) == 80
+    assert sidos[0].customers == tuple(range(1, 26))
+    assert sidos[2].customers == (70, 71, 73, *range(76, 101))
+    for s in sidos:
+        assert len({c.sigungu for c in s.candidates}) == len(s.candidates) >= 6
+        assert all(c.sido == s.name for c in s.candidates)
+
+
+def test_sido_suppliers_picks_customer_numbers():
+    _, raw = parse_solomon(RAW)
+    gyeongnam = load_sidos(ROOT / "data/config/sido.json")[2]
+    got = sido_suppliers({s.supplier_id: s for s in raw}, gyeongnam)
+    assert sorted(got) == sorted(["S70", "S71", "S73"] + [f"S{n}" for n in range(76, 101)])
 
 
 def test_rules_fc_matches_raw_depot():

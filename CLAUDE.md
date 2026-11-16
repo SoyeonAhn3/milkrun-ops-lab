@@ -31,8 +31,9 @@
 - `.gitattributes`: `data/raw/`를 줄바꿈 변환에서 뺀다. 이 저장소는 `core.autocrlf=true`라 없으면 원본 해시가 바뀐다
 - `data/raw/c101.txt`: Solomon C101 원본. 출처 `https://raw.githubusercontent.com/CervEdin/solomon-vrptw-benchmarks/main/c/1/c101.txt`, SHA-256 `bb9cc415…cf077`(테스트가 확인). 앞 25개 고객을 업체로 쓴다
 - `data/config/operational_rules.json`: 운영 규칙·위험 임계값·용량 후보·가상 시각 표시 설정·동선 확인 필요 배수(`detour_alert_ratio`, 표시용)·버전. 키 이름이 `OperationRules` 필드 이름이다
+- `data/config/sido.json`: 시도 3곳(서울·경기·경남) 정의. key(데이터 폴더 이름), 이름, 원본 고객 번호, 노선 번호 시작, FC 시·구(가상), 시·구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
 - `data/config/virtual_addresses.json`: FC 가상 위치(서울 영등포구)와 시군구 후보·방위각(동쪽 0°, 반시계). 실제 지명이지만 가상 배치 주소다
-- `core/data_loader.py`: 원본 Solomon 파싱(고객 n → `Sn`), JSON 파일 읽기(`read_json`, UTF-8: 운영 규칙·주소 후보·고정 데모 파일이 모두 쓴다), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
+- `core/data_loader.py`: 원본 Solomon 파싱(고객 100곳, 고객 n → `Sn`, `supplier_id`), 시도 정의 읽기(`load_sidos` → `Sido`)와 시도 업체 거르기(`sido_suppliers`), JSON 파일 읽기(`read_json`, UTF-8: 운영 규칙·주소 후보·고정 데모 파일이 모두 쓴다), 운영 규칙·주소 후보 읽기, 업체 CSV 쓰기·읽기(UTF-8). `Supplier`, `Depot`, `OperationRules`, `AddressCandidate`
 - `core/virtual_clock.py`: 시간 단위를 가상 시각 글자로(`to_clock`, `to_duration`, `to_exact_duration`, `to_clock_range`). 음수 길이는 `−12분`. 06:00 시작·1 시간 단위 = 30초, 분 단위 사사오입(0.5분 올림), 기준값은 초까지. 표시만 하고 계산·저장은 시간 단위
 - `core/constraint_validator.py`: 솔버와 독립된 경로 시간·적재 재구성(`reconstruct_route`)과 필수 제약 V01~V09와 V11(운행 노선 업체 최소 3곳) 검증(`validate_route`, `validate_plan`). 위반은 `Violation` 목록으로 돌려준다
 - `core/analytics.py`: 적재율(`load * 100 / capacity`)과 구간(저적재 < 50%, Capa 위험 ≥ 90%), 비용 cost-v1(활성 노선 고정비 + 거리 × 거리당 비용), 전체 적재율. DuckDB 테이블 4개(§3.4 이름: `suppliers`, `vehicles`, `operation_config`, `baseline_stops`, `open_baseline_db`)와 노선별·방문별·전체 KPI SQL(`baseline_report` → `BaselineReport`). SQL은 방문 표 이름을 받고(`kpi_frames`), 시뮬레이션 계획은 같은 SQL을 메모리 DB `draft_stops`로 돌린다(`plan_kpis`). 업체 0곳 운행 노선도 1행. 노선 행에 가장 작은 상차 시작 여유 `min_pickup_slack`(방문 없으면 NULL)
@@ -54,7 +55,7 @@
 - `data/demo/baseline_routes.json`: 고정 Baseline 6노선(방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
 - `data/demo/known_improvement.json`: 고정 개선 성공 사례(사용자 조작 순서, 전후 KPI, 최종 노선, 절감액, 양쪽 검증). 생성 결과
 - `tests/conftest.py`: 공용 fixture. `make_rules`(손계산용 규칙, FC (0,0)·마감 100), `hand_suppliers`(손계산 업체 A, B)
-- `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱, 규칙과 원본 FC 일치, 동선 확인 필요 배수, 한글 주소 CSV 왕복
+- `tests/test_data_loader.py`: 원본 해시·줄바꿈 제외, 파싱(100곳), 시도 정의(3곳·고객 번호 겹침 없음·시·구 후보)·시도 업체 거르기, 규칙과 원본 FC 일치, 동선 확인 필요 배수, 한글 주소 CSV 왕복
 - `tests/test_virtual_clock.py`: 사사오입, 시간 길이·기준값·범위 표기, 음수 길이, 반올림이 순서를 뒤집지 않음, Baseline 6노선 복귀·마감 여유 표기
 - `tests/test_constraints.py`: 손계산 경로 재구성, V01·V02·V03·V06·V07·V08·V09·V11 통과·실패
 - `tests/test_analytics.py`: 적재율 경계(50%·90%), 비용, 전체 적재율, SQL = Python = 고정 파일 교차 검증, 위반·경계 판정(손계산 폴더), Draft KPI(`plan_kpis`) = Python·업체 0곳 운행 노선·바뀐 물량, 노선별 최소 상차 시작 여유 = Python

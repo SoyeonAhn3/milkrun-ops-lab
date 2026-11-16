@@ -7,7 +7,8 @@ import pytest
 from core.analytics import load_band, overall_utilization_pct, plan_cost, route_cost, utilization_pct
 from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
 from core.constraint_validator import RoutePlan, reconstruct_route, validate_plan
-from core.data_loader import load_address_candidates, load_rules, load_suppliers_csv, parse_solomon
+from core.data_loader import (load_address_candidates, load_rules, load_sidos, load_suppliers_csv, parse_solomon,
+                              sido_suppliers)
 from core.reassignment import apply_operations, operation_from_json
 from core.route_optimizer import RouteSolver
 from scripts.build_demo_data import (CapacityNotFound, addressed_suppliers, choose_capacity, describe_scenarios,
@@ -51,7 +52,7 @@ def suppliers():
 def regenerated(baseline):
     """고정 파일의 용량으로 원본에서 다시 탐색한 결과와 주소를 붙인 업체."""
     _, raw = parse_solomon(ROOT / "data/raw/c101.txt")
-    raw = {s.supplier_id: s for s in raw}
+    raw = sido_suppliers({s.supplier_id: s for s in raw}, load_sidos(ROOT / "data/config/sido.json")[0])
     result = search_capacity(raw, baseline["capacity"], RULES)
     addresses = assign_addresses(result.baseline.routes, dict(angular_order(raw, RULES)),
                                  load_address_candidates(ROOT / "data/config/virtual_addresses.json"))

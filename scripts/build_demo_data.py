@@ -14,7 +14,7 @@ from core.analytics import load_band, overall_utilization_pct, plan_cost, route_
 from core.baseline_generator import CapacitySearch, angular_order, assign_addresses, search_capacity
 from core.constraint_validator import RoutePlan, RouteSchedule, Violation, validate_plan
 from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_address_candidates, load_rules,
-                              parse_solomon, write_suppliers_csv)
+                              load_sidos, parse_solomon, sido_suppliers, write_suppliers_csv)
 from core.reassignment import MoveSupplier, Operation, apply_operations
 from core.route_optimizer import RouteSolver
 from core.simulation import scenario_targets
@@ -180,7 +180,7 @@ def describe_scenarios(result: CapacitySearch, suppliers: Mapping[str, Supplier]
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")  # Windows 기본 cp949로는 출력 문자 일부를 쓸 수 없다
     _, raw = parse_solomon(ROOT / "data/raw/c101.txt")
-    suppliers = {s.supplier_id: s for s in raw}
+    suppliers = sido_suppliers({s.supplier_id: s for s in raw}, load_sidos(ROOT / "data/config/sido.json")[0])
     rules = load_rules(ROOT / "data/config/operational_rules.json")
     candidates = load_address_candidates(ROOT / "data/config/virtual_addresses.json")
 
