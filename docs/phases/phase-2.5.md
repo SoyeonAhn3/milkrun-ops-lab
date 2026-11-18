@@ -9,12 +9,12 @@
 - `data/demo/<시도 key>/`: 시도마다 지금과 같은 형식의 파일 4개. `data/demo/` 바로 아래 파일 4개는 지웠다
 - `core/data_loader.py`: 원본 고객 100곳 파싱, `Sido`, `load_sidos`, `sido_suppliers`, `supplier_id`
 - `core/baseline_generator.py`: `search_capacity(…, first_route_no)`로 노선·차량 번호 시작을 받는다
-- `core/simulation.py`: 예시 사례 대상 규칙을 바꿨다(`scenario_targets` → `ScenarioTargets`, 없으면 `ScenarioNotFound`). `SimulationBase.presets`가 시도마다 S1·S2·S3 조작을 가진다
-- `scripts/build_demo_data.py`: 시도마다 용량 비교표, 세 시도가 모두 통과한 용량 선택, 시도 폴더 4개 파일, 시도별 S2·S3 상태 출력
-- 화면: 운영 현황·노선 상세·시뮬레이션 제목 옆 `시도 ▼`와 `FC <시·구> (가상)`. 사이드바 데이터 기준 `Solomon C101 80곳 · 시도 3곳`. 시뮬레이션 Draft는 시도마다 따로 남는다
+- `core/simulation.py`: 예시 사례 대상 규칙을 바꿨다(`scenario_targets` → `ScenarioTargets`, 없으면 `ScenarioNotFound`). 예시 사례 조작은 부를 때 만든다(`preset_operations`, `apply_preset`). 대상 탐색에서 솔버 오류가 나면 해 미발견으로 세지 않고 멈춘다
+- `scripts/build_demo_data.py`: 시도마다 용량 비교표, 세 시도가 모두 통과한 용량 선택, 모든 시도의 S2·S3 대상을 먼저 확인한 뒤 시도 폴더 4개 파일, 시도별 S2·S3 상태 출력
+- 화면: 운영 현황·노선 상세·시뮬레이션 제목 옆 `시도 ▼`와 `FC <시·구> (가상)`. 사이드바 데이터 기준 `Solomon C101 80곳 · 시도 3곳`. 시뮬레이션 Draft는 시도마다 따로 남는다. 시도 선택 상자는 `sido_select`가 그리고, FC 표시는 화면마다 자리를 정해 그린다(노선 상세는 `가상 배치 주소 · 실제 위치 아님` 바로 왼쪽)
 - 노선 색: 시도 안 노선 순서대로 6색을 다시 쓴다(`route_color`). 노선 상세의 주변 다른 노선 업체는 회색 점 대신 그 노선 색과 업체 ID로 보인다(Phase 2 기록 7절의 사용자 결정)
 - 기획서 v2.6, Stage 2.5
-- pytest 181개(고정 파일 테스트가 시도마다 돈다). 새 외부 라이브러리 없음
+- pytest 187개(고정 파일 테스트가 시도마다 돈다). 새 외부 라이브러리 없음
 
 완료 조건 확인: 세 시도 모두 필수 제약 통과·저적재·정상·Capa 위험 혼합·비용이 줄어드는 개선 사례·S2 해 미발견·S3 불가능 입증이 나온다. 서울 `baseline_routes.json`·`known_improvement.json`·`vehicles.csv`는 Git 저장 내용이 이전과 같고, `suppliers.csv`는 주소 열만 다르다. 시뮬레이션에서 한 시도의 작업은 다른 시도의 Draft에 섞이지 않는다(화면 테스트).
 
@@ -59,7 +59,11 @@ Claude가 정하고 사용자가 확인한 것:
 - 시뮬레이션은 주소창 `route`를 한 번만 읽고 지운다. 남겨 두면 시도를 바꾼 뒤 다시 그릴 때 주소창 값이 시도를 되돌린다
 - 노선 상세는 처음 들어올 때만 주소창 `route`를 읽는다. 그 노선의 시도가 우선이고, 잘못된 값이면 서울 R01, 주소창 값이 없으면 지금 고른 시도의 첫 노선이다
 - 시뮬레이션 버튼 콜백은 그려 둘 때의 시도(Baseline·Draft 세션 키)를 쓴다. 다시 그리기가 끊겨도 다른 시도의 Draft에 쓰지 않는다
-- 예시 사례 버튼 글은 그 시도의 `presets`에서 만든다(경기 `S1 R11 제거`·`S2 S31 이동`·`S3 S33 물량 +30%`)
+- 예시 사례 버튼 글은 그 시도의 `preset_operations`에서 만든다(경기 `S1 R11 제거`·`S2 S31 이동`·`S3 S33 물량 +30%`)
+- 예시 사례 조작 객체를 서버 캐시(`st.cache_resource`)의 `SimulationBase`에 넣지 않는다. 앱이 켜진 채 코드가 바뀌면 Streamlit은 모듈을 다시 읽지만 캐시는 남겨, 예전 모듈의 `MoveSupplier`가 새 `assign()`의 `isinstance`를 통과하지 못했다(S1·S2 버튼 실패). 부를 때 만들어도 시도마다 2ms 안쪽이다
+- 예시 사례는 `draft.reset()` 대신 새 `Draft(revision=draft.revision + 1)`에서 시작한다. 열린 탭의 Draft는 코드를 다시 읽기 전 클래스를 그대로 들고 있기 때문이다
+- 물량 변경 업체 선택지는 바뀌지 않는 원래 물량을 보인다. 지금 물량을 보이면 물량을 바꾼 뒤 글자가 바뀌고, 브라우저가 예전 글자를 보내 업체 선택 콜백이 불려 입력한 물량을 덮었다(시도 전환과 겹치면 `KeyError: None`)
+- 예시 사례 S2 대상 탐색과 데모 데이터 생성은 솔버 오류에서 멈춘다. 건너뛰면 S2 대상이 조용히 바뀐다. 데모 스크립트는 세 시도의 S2·S3 대상을 모두 확인한 뒤에야 파일을 쓴다
 
 ## 4. 기획서와 다른 점
 
