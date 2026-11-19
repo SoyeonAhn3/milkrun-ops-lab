@@ -12,9 +12,10 @@
 - `data/raw/`: 내려받은 원본 데이터. 고치지 않는다
 - `data/demo/`: 원본에서 가공한 데모 데이터. 시도마다 폴더 하나(`data/demo/<시도 key>/`)에 고정한 Baseline과 개선 성공 사례
 - `data/config/`: 운영 규칙과 위험 임계값, 시도 정의(가상 주소 후보 포함)
-- `scripts/`: 데모 데이터를 만드는 스크립트
+- `scripts/`: 데모 데이터를 만드는 스크립트와 AI 실제 평가 스크립트
 - `tests/`: pytest 테스트
 - `.superpowers/`: Stage 진행 중의 설계 문서(`specs/`)와 구현 계획(`plans/`). Git에 넣지 않고 Stage가 끝나면 지운다. 남길 결정은 Phase 완료 기록에 옮긴다
+- `docs/ai-eval/`: AI 실제 평가 결과 `eval-YYYY-MM-DD.md`(`scripts/run_ai_eval.py`가 쓰고, 판정 칸은 사람이 채운다)
 - `docs/phases/`: Phase 완료 기록 `phase-<N>.md`. 기획서의 Stage N이 Phase N이다(Stage 2.5 → `phase-2.5.md`). 작성 시점 기록이며 현재 코드의 근거로 쓰지 않는다
 
 ## 파일 지도
@@ -57,6 +58,7 @@
 - `ui/ai_panel.py`: AI Analyst 패널. 제목 줄 열기·닫기 `ai_toggle`(세션 `ai_open`, 화면을 옮겨도 남음), 본문·패널 칸 `ai_columns`, 패널 `ai_panel`(기준 글·남은 질문 → 예시 질문 → 대화 → 질문 칸). 키는 Secrets → 환경변수(`api_key`), 클라이언트 `make_client`(테스트가 바꿈). 대화는 세션 `ai_chat`에 맥락 키와 함께 두고 키가 바뀌면 새 대화. 질문은 보낼 때 센다(세션 `ai_used`, 앱 전체 한국 날짜별 `daily_counts`는 `st.cache_resource`). 키 없음·한도면 질문 칸 대신 사유와 계산 결과 요약, API 오류(`anthropic.APIError`)는 `AI 호출 실패: <종류>`와 계산 결과 요약(대화는 그대로)
 - `ui/charts.py`: Plotly 그림. 경로도(`route_map`: 노선 자동 확대·축 1:1, 방문 순서 번호, 주변 다른 노선 업체 켜고 끄기: 그 노선 색과 업체 ID)와 방문 순서 타임라인(`route_timeline`: 이동·대기·상차·상차 가능 시간 막대, 가상 시각 눈금과 마감선), 시뮬레이션의 전체 노선 경로도(`plan_map`). 노선 색은 시도 안 순서대로 6색을 다시 쓴다(`route_color`, `ROUTE_COLORS`). `plan_map`: 실행 뒤 바뀐 노선은 기존 점선 + 예상 실선, 고른 업체·대상 노선 강조). 시안 색을 따른다
 - `scripts/build_demo_data.py`: 데모 데이터 생성. 저장소 루트에서 `python -m scripts.build_demo_data`. 시도마다 용량 후보 비교표 출력 → 세 시도 모두 통과한 용량 선택(`choose_capacity`, 없으면 `CapacityNotFound`로 멈춤) → 시도마다 가상 주소 → `data/demo/<시도 key>/` 4개 파일 → S2·S3 상태 출력(`describe_scenarios`, 대상은 `core.simulation.scenario_targets`, 화면 예시 사례와 같은 규칙). 다시 돌려도 같은 파일이 나온다
+- `scripts/run_ai_eval.py`: AI 실제 평가(키 필요, 비용이 난다). 저장소 루트에서 `python -m scripts.run_ai_eval`. 서울 맥락(Baseline, S1 Draft, SC-001, 물량 바꾼 검증 완료안 SC-002, 실행 전 입력 버전 6 Draft)을 화면 없이 만들어 기획서 §11.2 10문항 + 회귀 3문항(`eval_cases`)을 문항마다 새 대화로 묻고, 맥락·도구 호출·답·토큰·추정 비용(`render`)을 `docs/ai-eval/eval-YYYY-MM-DD.md`에 쓴다(같은 날 덮어씀). 키는 환경변수 → `.streamlit/secrets.toml`
 - `data/demo/<시도 key>/suppliers.csv`: 그 시도 업체(서울 25곳·경기 27곳·경남 28곳, 원본 값 + 가상 배치 주소 `sido`, `sigungu`). 생성 결과라 손으로 고치지 않는다
 - `data/demo/<시도 key>/vehicles.csv`: 차량 6대(서울 V01~V06·경기 V07~V12·경남 V13~V18)와 노선·용량·비용 기준. 생성 결과
 - `data/demo/<시도 key>/baseline_routes.json`: 고정 Baseline 6노선(서울 R01~R06·경기 R07~R12·경남 R13~R18, 방문 순서, 재구성 시각, 적재율·구간, 거리, 비용, 검증 결과). 생성 결과
@@ -77,5 +79,6 @@
 - `tests/test_ai_tools.py`: 도구 정의(strict·필수 입력), 도구 숫자 = 화면 숫자, 저장안 변경 요약, 예전 입력 버전 거부, 미실행 Draft는 경로 숫자 없음, 다른 시도 노선·없는 계획·빠진/남는 키·형식·없는 도구 거부, 가상 시각, 운행 제외 노선, 비교 도구 = 기록 화면, 미검증 안 비교에 성과 문구 없음, 도구가 스냅숏을 바꾸지 않음, 맥락 key·label, 화면별 계산 결과 요약, 설정 파일
 - `tests/test_ai_analyst.py`: 가짜 클라이언트(`FakeClient`, 화면 테스트도 씀)로 질문 반복. 도구 결과가 다음 호출에, 잘못된 도구 입력은 is_error 결과, 도구 왕복 상한 뒤 tool_choice none, refusal·max_tokens는 대화에 안 남음, 이어 묻기는 앞 턴 그대로, API 오류에 대화 불변, 처리하지 않는 stop_reason은 예외, 시스템 프롬프트 내용(검증 상태 없음), 질문 한도 사유
 - `tests/test_ai_panel.py`: AppTest AI 패널(가짜 클라이언트). 열기·화면 이동 뒤에도 열림, 키 없음은 계산 결과만, 답·조회 도구·남은 질문, 예시 버튼, 세션 한도(지난 답은 남음), 세션 사이 하루 한도, 맥락이 바뀌면 새 대화, API 오류 사유·대화 유지, 기록 화면 기준(고른 두 안·같은 안·저장안 없음), 패널 열고 저장해도 운영 현황 그대로
+- `tests/test_ai_eval.py`: 평가 문항 13개가 키 없이 만들어지고 맥락이 맞음(실행 전 Draft·물량 바꾼 검증 완료안 793.16), 결과 문서 내용(도구 호출·답·토큰·비용)
 - `tests/test_baseline.py`: 각도 정렬(±180° 경계), 용량 120 탐색 결과가 사전 정확 탐색과 일치, 노선 번호 시작, 주소 배정, 솔버 오류를 "해 없음"으로 세지 않고 멈춤
 - `tests/test_demo_data.py`: 용량 선택 규칙(모든 시도 통과), S2·S3 대상이 없는 시도가 있으면 아무 파일도 쓰지 않음, 시도 사이 업체·노선·차량 ID 겹침 없음, 시도마다 고정 파일 검사(6노선·그 시도 업체 1회·제약 통과·부채꼴·위험 혼합·숫자 재계산·주소·차량), 개선 사례 재현, 재생성 일치, S2 해 미발견·S3 불가능
