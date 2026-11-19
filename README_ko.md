@@ -9,7 +9,7 @@
 
 포트폴리오·데모 프로젝트다. 데이터는 데모 조건을 명시한 공개 벤치마크이며 실제 배차 데이터가 아니고, 비용은 모두 비용 지수로 계산한 예상값이다.
 
-현재 상태: Phase 2.5(시도 확장)까지 끝났다. 세 화면 모두 제목 옆에서 시도를 고른다. 기준 운영을 보는 Streamlit 화면 2개(운영 현황, 노선 상세)가 있고, 화면 숫자는 DuckDB SQL로 계산해 Python 계산·고정 파일과 테스트로 교차 검증한다. 세 번째 화면(시뮬레이션)에서 업체 이동·노선 운행 제외·물량 변경을 한 뒤, 손댄 노선을 다시 계산하고 전체 계획을 검증해 기존 운영과 비교한다. 시뮬레이션 작업은 시도마다 따로 남는다. 시나리오 저장과 AI 패널은 아직 없다.
+현재 상태: Phase 3(비교 및 AI)까지 끝났다. 세 화면 모두 제목 옆에서 시도를 고른다. 기준 운영을 보는 Streamlit 화면 2개(운영 현황, 노선 상세)가 있고, 화면 숫자는 DuckDB SQL로 계산해 Python 계산·고정 파일과 테스트로 교차 검증한다. 세 번째 화면(시뮬레이션)에서 업체 이동·노선 운행 제외·물량 변경을 한 뒤, 손댄 노선을 다시 계산하고 전체 계획을 검증해 기존 운영과 비교한다. 시뮬레이션 작업은 시도마다 따로 남는다. 검증을 통과한 시뮬레이션은 브라우저 세션 안에 저장할 수 있고, 네 번째 화면(시나리오 기록)에서 두 안을 비교하고, 저장안을 다시 편집하고, 비교를 CSV·JSON으로 내려받는다. 모든 화면에 AI Analyst 칸이 있어 같은 계산을 읽는 읽기 전용 도구 3개로 답한다. API 키가 없으면 계산 결과 요약만 보인다.
 
 ## 목차
 - [동작 흐름](#동작-흐름)
@@ -35,6 +35,8 @@ data/raw/c101.txt (고객 100곳 → 업체 S01~S100)
   ↓ 세 시도가 모두 통과한 용량 선택 → data/demo/<시도>/에 저장(baseline_routes.json, known_improvement.json, suppliers.csv, vehicles.csv)
   ↓ 고정 파일을 DuckDB 메모리 테이블로 올려 노선별·방문별·전체 KPI를 SQL로 계산
   ↓ Streamlit 화면(고른 시도만): 운영 현황(KPI·먼저 볼 노선·노선별 표), 노선 상세(경로도·제약 검토·타임라인·업체 목록), 시뮬레이션(조작 → 손댄 노선 재계산 → 전체 검증 → 기존/예상 비교), 시각은 가상 시각(06:00~16:18)
+  ↓ 검증 통과한 Draft를 고정 복사본으로 저장(세션 안) → 시나리오 기록: 두 안 비교, 다시 편집, CSV·JSON
+  ↓ AI Analyst 칸: Claude가 그 화면이 허용한 계획에 읽기 전용 도구를 불러 답함(숫자는 도구 결과만)
 ```
 
 ## 데이터와 데모 조건
@@ -69,8 +71,7 @@ data/raw/c101.txt (고객 100곳 → 업체 S01~S100)
 | DuckDB · pandas | 고정 파일을 메모리 테이블로 올려 화면 KPI를 SQL로 계산 | 같은 SQL을 시뮬레이션 계획에도 쓰고, Python 계산과 교차 검증 |
 | Streamlit | 운영 현황·노선 상세·시뮬레이션 화면, 화면 테스트(`AppTest`) | 계산은 `core/`에 두고 화면은 그리기만 함 |
 | Plotly | 경로도(좌표 평면)와 방문 순서 타임라인 | 확대·이동과 마우스 올림 정보 |
-
-`requirements.txt`에는 Phase 3에서 쓸 anthropic도 고정돼 있지만 아직 쓰지 않는다.
+| Anthropic Claude API(`anthropic`, 모델 `claude-opus-5-5`) | AI Analyst 칸과 실제 AI 평가 | 엄격한 스키마의 도구 사용. 질문 반복을 직접 짜서 가짜 클라이언트로 테스트 |
 
 ## 빠른 시작
 
@@ -95,21 +96,33 @@ python -m venv %USERPROFILE%\.venvs\milkrun-ops-lab
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m streamlit run app.py
 ```
 
+선택: AI Analyst 칸을 쓰려면 Anthropic API 키를 `.streamlit/secrets.toml`(Git 제외)이나 환경변수 `ANTHROPIC_API_KEY`에 넣는다. 키가 없으면 칸에는 계산 결과 요약만 보인다. 질문은 브라우저 세션마다 5개, 앱 전체 하루 10개까지다(`data/config/ai_settings.json`).
+
+```toml
+ANTHROPIC_API_KEY = "sk-ant-..."
+```
+
+실제 AI 평가를 돌린다(키가 필요하고 비용이 난다. 2026-11-19에 13문항 약 $0.54). 문항마다 새 대화로 묻고 `docs/ai-eval/eval-YYYY-MM-DD.md`에 쓴다(같은 날 다시 돌리면 덮어씀). 판정은 사람이 채운다:
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m scripts.run_ai_eval
+```
+
 ## 테스트
 
 ```bat
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pytest
 ```
 
-테스트 187개(고정 파일 검사는 시도마다 돈다): 원본 해시, 시도 정의(고객 번호 겹침 없음), 손계산 제약 예제(V01~V09·V11), 적재율 구간 경계, 솔버 정수화 안전성, 조작 재생, 용량 120 탐색과 사전 정확 탐색의 일치, 고정 파일과 재계산·재생성 결과의 일치, DuckDB SQL KPI = Python 계산 = 고정 파일, 가상 시각 반올림, 차트 값, 시뮬레이션(S1 재현·S2 해 미발견·S3 불가능 입증·Undo·revision과 저장 잠김), 화면(`AppTest`) 문구·시도와 노선 선택·시도마다 따로 남는 Draft·링크.
+테스트 257개(고정 파일 검사는 시도마다 돈다. 실제 API를 부르는 테스트는 없다): 원본 해시, 시도 정의(고객 번호 겹침 없음), 손계산 제약 예제(V01~V09·V11), 적재율 구간 경계, 솔버 정수화 안전성, 조작 재생, 용량 120 탐색과 사전 정확 탐색의 일치, 고정 파일과 재계산·재생성 결과의 일치, DuckDB SQL KPI = Python 계산 = 고정 파일, 가상 시각 반올림, 차트 값, 시뮬레이션(S1 재현·S2 해 미발견·S3 불가능 입증·Undo·revision과 저장 잠김), 저장안과 비교(뒤 편집에 바뀌지 않는 스냅숏, 수요 조건, CSV·JSON), AI 도구(허용 목록, 예전 입력 버전 거부, 도구 숫자 = 화면 숫자), 가짜 클라이언트로 AI 질문 반복(도구 상한, 종료 사유, API 오류), 화면(`AppTest`) 문구·시도와 노선 선택·시도마다 따로 남는 Draft·저장·시나리오 기록·다시 편집·AI 칸.
 
 ## 프로젝트 구조
 
 ```text
 milkrun-ops-lab/
 ├── app.py                     # Streamlit 진입점(메뉴)
-├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세), simulation.py(시뮬레이션)
-├── ui/                        # Baseline 캐시, 공통 화면 요소, Plotly 차트
+├── pages/                     # 화면: overview.py(운영 현황), route_management.py(노선 상세), simulation.py(시뮬레이션), scenario_history.py(시나리오 기록)
+├── ui/                        # Baseline 캐시, 공통 화면 요소, Plotly 차트, AI 칸(ai_panel.py)
 ├── core/                      # 계산 코드, 화면 없음
 │   ├── data_loader.py         # 원본 벤치마크, 운영 규칙, 시도 정의, 업체 CSV
 │   ├── constraint_validator.py# 독립 시간·적재 재구성, V01~V09와 V11
@@ -118,15 +131,20 @@ milkrun-ops-lab/
 │   ├── route_optimizer.py     # OR-Tools 단일 노선 계산
 │   ├── reassignment.py        # 업체 이동·노선 운행 제외·물량 변경 재생
 │   ├── simulation.py          # Draft, 상태 판정, 기존 대비 비교, 예시 사례 S1~S3
+│   ├── scenarios.py           # 저장안 스냅숏, 두 안 비교, 공용 문구, CSV·JSON
 │   └── baseline_generator.py  # 부채꼴 Baseline 탐색, 개선 사례 탐색, 주소
-├── scripts/build_demo_data.py # data/demo/ 생성
+├── ai/                        # AI Analyst: tools.py(맥락·읽기 전용 도구), analyst.py(질문 반복), prompts.py
+├── scripts/
+│   ├── build_demo_data.py     # data/demo/ 생성
+│   └── run_ai_eval.py         # 실제 AI 평가(13문항)
 ├── data/
 │   ├── raw/c101.txt           # 원본 벤치마크, 고치지 않음
-│   ├── config/                # 운영 규칙, 시도 정의(sido.json)와 가상 주소 후보
+│   ├── config/                # 운영 규칙, 시도 정의(sido.json)와 가상 주소 후보, AI 설정(ai_settings.json)
 │   └── demo/<시도>/           # 시도별(seoul, gyeonggi, gyeongnam) 고정 Baseline과 개선 사례(생성 결과)
 ├── tests/                     # pytest
 ├── plan/                      # MVP 기획서
 ├── docs/phases/               # Phase 완료 기록
+├── docs/ai-eval/              # 실제 AI 평가 결과
 └── .streamlit/config.toml     # 화면 테마
 ```
 
@@ -134,11 +152,13 @@ milkrun-ops-lab/
 
 | 문서 | 내용 |
 |------|------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.6: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP 기획서 v2.7: 데이터, KPI, 도메인 규칙, 화면, AI 정책, 수용 테스트, Stage 계획 |
 | `docs/phases/phase-0.md` | Phase 0 기록: 용량 비교, 선택 Baseline, 개선 사례, S2·S3 결과, 결정 사항 |
 | `docs/phases/phase-1.md` | Phase 1 기록: DuckDB 테이블·SQL KPI와 교차 검증, 가상 시각 규칙, 화면 구성, 결정 사항 |
 | `docs/phases/phase-2.md` | Phase 2 기록: 조작 목록 재생 Draft, 상태 판정, Draft KPI SQL, 확인한 숫자(S1~S3), 시뮬레이션 화면, 결정 사항 |
 | `docs/phases/phase-2.5.md` | Phase 2.5 기록: 시도 3곳 정의, 시도별 확인한 숫자(Baseline 비용, S1 절감, S2·S3 대상, 노선 주소), 결정 사항 |
+| `docs/phases/phase-3.md` | Phase 3 기록: 저장안과 비교, AI 반복 구조, 확인한 숫자(SC-001, 물량 바꾼 SC-002), AI 평가 결과·비용, 결정 사항, 기획서와 다른 점 |
+| `docs/ai-eval/eval-2026-11-19.md` | 실제 AI 평가: 13문항의 맥락·도구 호출·답·토큰·판정(모두 합격) |
 
 ## 현재 상태
 
@@ -149,13 +169,15 @@ milkrun-ops-lab/
 | Phase 1 — 분석과 현황 화면 | ✅ 완료 | DuckDB KPI, Baseline 전용 Overview·Route Management 화면 |
 | Phase 2 — 핵심 시뮬레이터 | ✅ 완료 | Draft/Undo, 업체 이동·물량 변경, 노선 재계산·검증, Before/After 비교 |
 | Phase 2.5 — 시도 확장 | ✅ 완료 | 서울·경기·경남 시도마다 6노선 Baseline·개선 사례·예시 사례, 세 화면의 시도 선택, 시도별 Draft |
-| Phase 3 — 비교 및 AI | 📋 예정 | 저장 복사본·내보내기가 있는 Scenario History, 가드레일을 갖춘 AI Analyst 패널 |
+| Phase 3 — 비교 및 AI | ✅ 완료 | 저장 복사본·내보내기가 있는 Scenario History, 가드레일을 갖춘 AI Analyst 패널 |
 | Phase 4 — 데모 배포 | 📋 예정 | Secrets·요청 제한을 갖춘 Streamlit Community Cloud 데모 |
 <!-- phase-status:end -->
 
 ## 한계점
 
-- 시뮬레이션 결과는 아직 저장·내보내기를 할 수 없고 AI 패널도 없다. 노선을 운행 제외할 때 남은 업체는 직접 옮겨야 한다(자동 분배 없음)
+- 저장안은 브라우저 세션에만 남는다(새로고침하면 사라지니 남기려면 내려받는다). 내려받은 JSON을 다시 올릴 수는 없다
+- 노선을 운행 제외할 때 남은 업체는 직접 옮겨야 한다. 자동 분배·이동 후보 추천이 없고, 방문 순서를 손으로 바꿀 수 없다
+- AI는 계산 결과를 설명만 하고 계획을 바꾸거나 시뮬레이션을 돌리지 못한다. 앱 전체 하루 질문 수는 서버 메모리에 있어 앱이 다시 시작하면 0부터다
 - 데모 조건(용량 120)을 적용한 벤치마크 데이터이며 실제 배차 데이터가 아니다. 거리·시간은 벤치마크 단위다
 - 주소는 방향으로 고른 가상 배치이고, 시군구 방위각은 근사값이다. 세 시도는 원본 FC 좌표 하나를 같이 쓴다
 - 시도끼리 업체를 옮길 수 없고, 세 시도를 합친 합계나 시도끼리 비교하는 화면은 없다

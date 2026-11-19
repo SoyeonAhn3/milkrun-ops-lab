@@ -9,7 +9,7 @@ Milk-run planners need to know whether moving a supplier or dropping an underuse
 
 This is a portfolio/demo project. All data is a public benchmark with stated demo conditions, not real dispatch data, and all costs are expected values from a cost index.
 
-Current state: Phase 2.5 (sido expansion) is done. Every screen picks a sido next to its title. Two Streamlit screens (Overview, Route Management) show the baseline; their numbers come from DuckDB SQL and are cross-checked by tests against the Python calculation and the fixed files. A third screen (Simulation) lets you move suppliers, take routes out of service and change demand, then re-solves the touched routes, validates the whole plan and compares it with the baseline. Simulation work is kept separately per sido. Saving scenarios and the AI panel are not built yet.
+Current state: Phase 3 (comparison and AI) is done. Every screen picks a sido next to its title. Two Streamlit screens (Overview, Route Management) show the baseline; their numbers come from DuckDB SQL and are cross-checked by tests against the Python calculation and the fixed files. A third screen (Simulation) lets you move suppliers, take routes out of service and change demand, then re-solves the touched routes, validates the whole plan and compares it with the baseline. Simulation work is kept separately per sido. A validated simulation can be saved for the browser session, and a fourth screen (Scenario History) compares any two plans, re-opens a saved plan for editing and downloads the comparison as CSV/JSON. Every screen has an AI Analyst panel that answers through three read-only tools over the same calculations; without an API key it shows the calculation summary only.
 
 ## Table of Contents
 - [How It Works](#how-it-works)
@@ -35,6 +35,8 @@ data/raw/c101.txt (100 customers → suppliers S01–S100)
   ↓ pick a capacity that passes in all three sidos → write data/demo/<sido>/ (baseline_routes.json, known_improvement.json, suppliers.csv, vehicles.csv)
   ↓ load the fixed files into in-memory DuckDB tables and compute route, stop and plan KPIs with SQL
   ↓ Streamlit screens (selected sido only): Overview (KPIs, routes to check first, route table), Route Management (route map, constraint review, timeline, supplier table) and Simulation (operations → re-solve touched routes → validate the whole plan → compare baseline and expected), times shown on a virtual clock (06:00–16:18)
+  ↓ save a validated draft as a fixed copy (session only) → Scenario History: compare two plans, re-edit, CSV/JSON
+  ↓ AI Analyst panel: Claude answers by calling read-only tools on the plans the screen allows (numbers come from the tools only)
 ```
 
 ## Data and Demo Conditions
@@ -69,8 +71,7 @@ Fixed results at capacity 120 (6 routes per sido; each improvement case moves th
 | DuckDB · pandas | Load the fixed files as in-memory tables and compute the screen KPIs in SQL | The same SQL also runs on simulated plans; cross-checked against Python |
 | Streamlit | Overview, Route Management and Simulation screens, screen tests (`AppTest`) | Calculation stays in `core/`; pages only draw |
 | Plotly | Route map (coordinate plane) and visit timeline | Zoom/pan and hover details |
-
-`requirements.txt` also pins anthropic for Phase 3; it is not used yet.
+| Anthropic Claude API (`anthropic`, model `claude-opus-5-5`) | AI Analyst panel and the real AI evaluation | Tool use with strict schemas; the question loop is our own code so it can be tested with a fake client |
 
 ## Quick Start
 
@@ -95,21 +96,33 @@ Run the screens (from the repository root). The first screen is Overview:
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m streamlit run app.py
 ```
 
+Optional: to use the AI Analyst panel, put an Anthropic API key in `.streamlit/secrets.toml` (git-ignored) or in the `ANTHROPIC_API_KEY` environment variable. Without a key the panel shows the calculation summary only. Questions are limited to 5 per browser session and 10 per day for the whole app (`data/config/ai_settings.json`).
+
+```toml
+ANTHROPIC_API_KEY = "sk-ant-..."
+```
+
+Run the real AI evaluation (needs the key and costs money; the 13 questions cost about $0.54 on 2026-11-19). It asks each question in a new conversation and writes `docs/ai-eval/eval-YYYY-MM-DD.md` (overwritten on the same day); the verdicts are filled in by a person:
+
+```bat
+%USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m scripts.run_ai_eval
+```
+
 ## Tests
 
 ```bat
 %USERPROFILE%\.venvs\milkrun-ops-lab\Scripts\python.exe -m pytest
 ```
 
-187 tests (fixed-file checks run per sido): raw-file hash, sido definitions (no shared customer numbers), hand-calculated constraint examples (V01–V09, V11), load-band boundaries, solver rounding safety, operation replay, the capacity-120 search against a precomputed exact search, checks that the fixed files match recomputation and regeneration, DuckDB SQL KPIs = Python = fixed files, virtual-clock rounding, chart values, simulation (S1 reproduction, S2 no solution found, S3 proven infeasible, Undo, revision and save lock), and screen text, sido and route selection, per-sido drafts and links (`AppTest`).
+257 tests (fixed-file checks run per sido; no test calls the real API): raw-file hash, sido definitions (no shared customer numbers), hand-calculated constraint examples (V01–V09, V11), load-band boundaries, solver rounding safety, operation replay, the capacity-120 search against a precomputed exact search, checks that the fixed files match recomputation and regeneration, DuckDB SQL KPIs = Python = fixed files, virtual-clock rounding, chart values, simulation (S1 reproduction, S2 no solution found, S3 proven infeasible, Undo, revision and save lock), saved plans and comparisons (snapshots unchanged by later edits, demand condition, CSV/JSON), AI tools (allowlist, stale input revision, numbers = screen numbers), the AI question loop with a fake client (tool limit, stop reasons, API errors), and screen text, sido and route selection, per-sido drafts, saving, Scenario History, re-edit and the AI panel (`AppTest`).
 
 ## Project Structure
 
 ```text
 milkrun-ops-lab/
 ├── app.py                     # Streamlit entry point (menu)
-├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management), simulation.py (Simulation Studio)
-├── ui/                        # baseline cache, shared screen parts, Plotly charts
+├── pages/                     # screens: overview.py (Overview), route_management.py (Route Management), simulation.py (Simulation Studio), scenario_history.py (Scenario History)
+├── ui/                        # baseline cache, shared screen parts, Plotly charts, AI panel (ai_panel.py)
 ├── core/                      # calculation, no UI
 │   ├── data_loader.py         # raw benchmark, rules, sido definitions, supplier CSV
 │   ├── constraint_validator.py# independent time/load reconstruction, V01–V09 and V11
@@ -118,15 +131,20 @@ milkrun-ops-lab/
 │   ├── route_optimizer.py     # OR-Tools single-route solver
 │   ├── reassignment.py        # replay supplier moves / route deactivation / demand changes
 │   ├── simulation.py          # draft, status decision, before/after comparison, presets S1–S3
+│   ├── scenarios.py           # saved plan snapshots, two-plan comparison, shared wording, CSV/JSON
 │   └── baseline_generator.py  # sector baseline search, improvement search, addresses
-├── scripts/build_demo_data.py # builds data/demo/
+├── ai/                        # AI Analyst: tools.py (context, read-only tools), analyst.py (question loop), prompts.py
+├── scripts/
+│   ├── build_demo_data.py     # builds data/demo/
+│   └── run_ai_eval.py         # real AI evaluation (13 questions)
 ├── data/
 │   ├── raw/c101.txt           # original benchmark, never edited
-│   ├── config/                # operating rules, sido definitions (sido.json) with virtual address candidates
+│   ├── config/                # operating rules, sido definitions (sido.json) with virtual address candidates, AI settings (ai_settings.json)
 │   └── demo/<sido>/           # per sido (seoul, gyeonggi, gyeongnam): fixed baseline and improvement case (generated)
 ├── tests/                     # pytest
 ├── plan/                      # MVP plan
 ├── docs/phases/               # phase completion records
+├── docs/ai-eval/              # real AI evaluation results
 └── .streamlit/config.toml     # screen theme
 ```
 
@@ -134,11 +152,13 @@ milkrun-ops-lab/
 
 | Document | Content |
 |----------|---------|
-| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.6: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
+| `plan/milkrun_ops_lab_mvp_plan_v2.md` | MVP plan v2.7: data, KPIs, domain rules, screens, AI policy, acceptance tests, stages |
 | `docs/phases/phase-0.md` | Phase 0 record: capacity comparison, selected baseline, improvement case, S2/S3 results, decisions |
 | `docs/phases/phase-1.md` | Phase 1 record: DuckDB tables, SQL KPIs and cross-checks, virtual clock rule, screen layout, decisions |
 | `docs/phases/phase-2.md` | Phase 2 record: operation-replay draft, status decision, draft KPI SQL, verified numbers (S1–S3), simulation screen, decisions |
 | `docs/phases/phase-2.5.md` | Phase 2.5 record: three sido definitions, verified numbers per sido (baseline cost, S1 saving, S2/S3 targets, route addresses), decisions |
+| `docs/phases/phase-3.md` | Phase 3 record: saved plans and comparison, AI loop structure, verified numbers (SC-001, SC-002 with changed demand), AI evaluation results and cost, decisions, differences from the plan |
+| `docs/ai-eval/eval-2026-11-19.md` | Real AI evaluation: 13 questions with context, tool calls, answers, tokens and verdicts (all passed) |
 
 ## Current Status
 
@@ -149,13 +169,15 @@ milkrun-ops-lab/
 | Phase 1 — Analytics and current-state screens | ✅ Done | DuckDB KPIs, Overview and Route Management screens for the baseline |
 | Phase 2 — Core simulator | ✅ Done | Draft/Undo, supplier moves and demand changes, route recalculation, validation and before/after comparison |
 | Phase 2.5 — Sido expansion | ✅ Done | 6-route baseline, improvement case and preset scenarios for each of Seoul, Gyeonggi and Gyeongnam; sido picker on all screens; per-sido drafts |
-| Phase 3 — Comparison and AI | 📋 Planned | Scenario history with saved copies and export, AI Analyst panel with guardrails |
+| Phase 3 — Comparison and AI | ✅ Done | Scenario history with saved copies and export, AI Analyst panel with guardrails |
 | Phase 4 — Demo deployment | 📋 Planned | Streamlit Community Cloud demo with secrets and request limits |
 <!-- phase-status:end -->
 
 ## Limitations
 
-- Simulated plans cannot be saved or exported yet, and there is no AI panel; when a route is taken out of service, its suppliers must be moved by hand (no automatic redistribution)
+- Saved plans live only in the browser session (refresh loses them; download to keep), and a downloaded JSON cannot be loaded back
+- When a route is taken out of service, its suppliers must be moved by hand; there is no automatic redistribution or move suggestion, and visit order cannot be edited by hand
+- The AI only explains calculated results; it cannot change a plan or run a simulation. The daily question count is kept in server memory and resets when the app restarts
 - Benchmark data with demo conditions (capacity 120), not real dispatch data; distances and times are benchmark units
 - Addresses are virtual placements chosen by direction; the district bearings are approximations. All three sidos share the benchmark's single FC coordinate
 - Suppliers cannot move between sidos, and there is no combined or cross-sido comparison screen

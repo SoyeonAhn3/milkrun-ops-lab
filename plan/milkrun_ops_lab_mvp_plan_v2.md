@@ -1,6 +1,6 @@
 # MilkRun Ops Lab — AI 기반 밀크런 운영 개선 시뮬레이터
 
-> **MVP 제품·기능·데이터·화면·검증 통합 기획서 (v2.6)**
+> **MVP 제품·기능·데이터·화면·검증 통합 기획서 (v2.7)**
 >
 > 작성일: 2026-11-11
 >
@@ -15,6 +15,8 @@
 > 개정일: 2026-11-13 (v2.5) — Stage 2 결과 반영: 필수 제약 V11(운행 노선 업체 최소 3곳), 시뮬레이션 화면 구성, 현황 화면의 시뮬레이션 링크 연결
 >
 > 개정일: 2026-11-16 (v2.6) — Stage 2.5 시도 확장: 서울·경기·경남 3개 시도(시도마다 FC 1곳·6노선, 업체 합계 80곳), 시도 선택 화면, 시도별 데모 데이터 폴더, V07을 시도마다 적용
+>
+> 개정일: 2026-11-19 (v2.7) — Stage 3 결과 반영: 시나리오 저장·기록 화면 구성(다시 편집 확인은 화면 안 상자), AI 패널 구성과 질문 한도, AI 도구 범위(조회 3개, `suggest_supplier_moves`·`validate_draft` 제외), 실제 폴더 구조
 >
 > 상태: **개발 착수용 설계안** (실제 배차 데이터·개선 실적이 아닌 공개 벤치마크 기반 시뮬레이션)
 
@@ -532,8 +534,8 @@ FC 복귀 (예상) · FC 마감 · 마감 여유 · 대기 합계 · 상차 1곳
 **목적:** 변경안을 작성하고, 검증하고, 효과를 비교.
 
 ```text
-[시뮬레이션] [변경안 · 시뮬레이션] [시도 서울 ▼] FC 영등포구 (가상) [실행 가능 · 최적성 미보장] 저장 가능 · 기록은 Phase 3
-예시 사례 [S1 R05 제거] [S2 S15 이동] [S3 S15 물량 +30%]          [Undo] [초기화] [저장 · Phase 3](비활성)
+[시뮬레이션] [변경안 · 시뮬레이션] [시도 서울 ▼] FC 영등포구 (가상) [실행 가능 · 최적성 미보장] 저장 가능 [AI Analyst 열기]
+예시 사례 [S1 R05 제거] [S2 S15 이동] [S3 S15 물량 +30%]          [Undo] [초기화] [이름 (비우면 SC-001)] [저장]
 
 ┌─ 변경 작업 ─────────────┬─ 전체 경로도 ─────────────────┬─ 노선 현황 ────────────────┐
 │ (●) 업체 재배정          │ 좌표 평면 · 축 1:1 · 노선별 색   │ R04 서울 강서구              │
@@ -599,6 +601,14 @@ SC-002   | (사용자가 만든 다른 검증안) | ...  | ...    | ...    | VAL
 - 저장된 계획·입력 버전·검증 결과를 고정해 보존한다. `복사하여 다시 편집`은 새 Draft를 생성하며 기존 저장안을 덮어쓰지 않는다.
 - CSV/JSON에도 비교 대상·입력 버전·검증 ID·수요/제약/비용 기준 차이와 예상값임을 포함한다. 표만 내보내 조건 정보가 사라지지 않도록 한다.
 
+**Stage 3 구현**
+- 저장: 시뮬레이션 맨 위 줄의 이름 칸 + `저장`. 현재 입력 버전의 결과가 검증 통과이고 아직 저장하지 않았을 때만 누를 수 있고, 저장 뒤 `저장됨 · SC-001`. ID는 세션 안에서 시도와 상관없이 `SC-001`부터, 이름을 비우면 ID가 이름
+- 목록: 고른 시도의 Baseline + 저장안. 열은 시나리오, 변경 요약(예: `R05 운행 제외 · S21·S22·S23 → R06`), 운행 차량, 총 거리, 예상 총비용, 전체 적재율, 바뀐 업체, 수요 조건(Baseline 대비), 검증(`통과 · 입력 버전 5`), 저장 시각
+- 비교: `기준`(기본 Baseline)·`비교 대상`(기본 가장 최근 저장안) 선택 상자, 숫자 표(운행 차량, 총 거리, 예상 총비용과 %, 전체 적재율 %p, 바뀐 업체 수. 차이 = 대상 − 기준), 비교 조건·수요 조건·성과 문구(기준이 저장안이면 `SC-001 대비`). 마감 여유는 손대지 않은 노선 값이라 넣지 않았다
+- 다시 편집: 비교 대상 저장안(Baseline이면 잠김)의 조작으로 그 시도의 새 Draft를 만들어 실행하고 시뮬레이션 화면으로 간다. 그 시도에 저장하지 않은 편집이 있으면 **화면 안 확인 상자**("편집 중인 안을 버리고 SC-001 저장안을 불러올까요? … Undo로 되돌릴 수 없습니다" `[버리고 불러오기] [취소]`)로 묻는다
+- 내려받기: 비교 CSV(UTF-8 BOM, 표 + 비교 대상·조건·수요·성과 문구·예상값 표시), JSON(두 안의 저장 묶음 전체 + 비교 조건). JSON 가져오기는 하지 않는다
+- 경로도·노선별 전후 비교와 시도끼리 비교는 기록 화면에 두지 않는다
+
 ### 7.7 공통 AI Analyst 패널
 
 **주요 질문 예시**
@@ -618,6 +628,13 @@ SC-002   | (사용자가 만든 다른 검증안) | ...  | ...    | ...    | VAL
 - 예상 절감 설명은 §4.1의 조건별 표현을 따른다. 수요가 다를 때도 변경 조건에 맞춘 배차 조정 효과를 설명할 수 있으며, 동일 물량을 처리한 결과나 실제 현장 실적으로 바꾸어 말하지 않는다.
 - AI는 조회·시뮬레이션 도구를 호출할 수 있으나 **Draft 자동 반영은 사용자 확인 후** 처리한다.
 
+**Stage 3 구현**
+- 네 화면 제목 줄의 `AI Analyst 열기`/`AI 닫기`로 본문 오른쪽 칸을 연다. 열림 상태는 화면을 옮겨도 남는다
+- 칸 맨 위에 AI가 보는 기준(`현재 운영 · Baseline · 서울`, `서울 편집 중인 안 · 입력 버전 5 · 실행 가능 · 최적성 미보장`, `SC-001 · 입력 버전 5 vs Baseline`)과 `남은 질문 n/5`. 화면·시도·노선·기본 대상의 입력 버전이 바뀌면 "기준이 바뀌어 새 대화를 시작합니다."
+- 화면별로 볼 수 있는 계획: 운영 현황·노선 상세는 Baseline, 시뮬레이션은 Baseline + 편집 중인 안(`draft`), 기록은 Baseline + 그 시도 저장안. 다른 시도는 볼 수 없고 시도를 바꾸라고 안내한다
+- AI는 Draft를 바꾸지 못한다. 변경 요청은 거절하고 시뮬레이션에서 직접 실행·검증하도록 안내한다(FR-17은 만들지 않음)
+- 질문 한도: 브라우저 세션마다 5개 + 앱 전체 하루 10개(`data/config/ai_settings.json`). 키가 없거나 한도에 닿으면 질문 칸 대신 사유와 같은 계산 함수로 만든 계산 결과 요약을 보인다. API 오류는 종류와 계산 결과 요약을 보이고 대화는 그대로 둔다
+
 ---
 
 ## 8. AI 도구 및 안전 정책
@@ -633,6 +650,8 @@ SC-002   | (사용자가 만든 다른 검증안) | ...  | ...    | ...    | VAL
 | `compare_scenarios` | scenario_a_id, revision_a, scenario_b_id, revision_b | KPI 차이/업체별 수요·제약·비용 기준 차이/성과 표현 구분 | 읽기 전용 |
 
 **MVP 최소 구현:** `get_operation_summary`, `get_route_details`, `compare_scenarios` + 검증 결과 설명. `suggest_supplier_moves`는 후보 탐색 엔진 구현 이후 연결한다.
+
+**Stage 3 구현:** 읽기 전용 조회 도구 3개만 만들었다. 입력은 `plan_id`(`Baseline`, `draft`, `SC-001`)·`input_revision`(비교는 `plan_a`·`revision_a`·`plan_b`·`revision_b`, 노선 상세는 `route_id` 추가), 도구 정의는 `strict`. `suggest_supplier_moves`(FR-15 후보 탐색 엔진 없음)와 `validate_draft`(AI가 계산을 돌리지 않음, 검증은 사용자가 `시뮬레이션 실행`)는 빼었다. 화면이 넘긴 허용 목록 밖의 계획·노선, 지금과 다른 입력 버전, 형식이 다른 입력은 고치지 않고 `입력 오류` 도구 결과로 돌려준다. 숫자는 화면과 같은 계산 결과를 화면 서식대로 반올림하고, 시각은 가상 시각 글자로 준다.
 
 - 현황 화면의 조회에는 Baseline ID/고정 버전을 전달한다. 시뮬레이션의 `draft_id`는 편집 중 시나리오의 ID이며 현재 revision을 함께 전달한다. 미검증 입력의 경로 기반 KPI는 현재 결과처럼 반환하지 않는다.
 
@@ -688,7 +707,7 @@ SC-002   | (사용자가 만든 다른 검증안) | ...  | ...    | ...    | VAL
 | 테스트 | pytest | 계산·제약·상태 전이 검증 |
 | 배포 | Streamlit Community Cloud | 간단한 공개 데모 |
 
-### 9.1 권장 폴더 구조
+### 9.1 폴더 구조 (Stage 3 기준 실제 파일)
 
 ```text
 milkrun-ops-lab/
@@ -696,44 +715,47 @@ milkrun-ops-lab/
 ├── pages/
 │   ├── overview.py
 │   ├── route_management.py
-│   ├── simulation_studio.py
+│   ├── simulation.py
 │   └── scenario_history.py
 ├── ui/
 │   ├── ai_panel.py
-│   └── charts.py
+│   ├── baseline_data.py
+│   ├── charts.py
+│   └── components.py
 ├── core/
 │   ├── data_loader.py
 │   ├── baseline_generator.py
 │   ├── analytics.py
-│   ├── scenario_manager.py
+│   ├── virtual_clock.py
 │   ├── reassignment.py
 │   ├── route_optimizer.py
 │   ├── constraint_validator.py
-│   └── comparator.py
+│   ├── simulation.py
+│   └── scenarios.py          # 기획 당시 scenario_manager + comparator
 ├── ai/
 │   ├── analyst.py
 │   ├── tools.py
 │   └── prompts.py
 ├── data/
 │   ├── raw/
-│   ├── demo/
+│   ├── demo/<시도 key>/      # seoul · gyeonggi · gyeongnam
 │   │   ├── suppliers.csv
 │   │   ├── vehicles.csv
 │   │   ├── baseline_routes.json
 │   │   └── known_improvement.json
 │   └── config/
-│       └── operational_rules.json
+│       ├── operational_rules.json
+│       ├── sido.json
+│       └── ai_settings.json
 ├── scripts/
-│   └── build_demo_data.py
-├── tests/
-│   ├── test_baseline.py
-│   ├── test_analytics.py
-│   ├── test_reassignment.py
-│   ├── test_routing.py
-│   ├── test_constraints.py
-│   ├── test_scenarios.py
-│   └── test_ai_tools.py
+│   ├── build_demo_data.py
+│   └── run_ai_eval.py
+├── docs/
+│   ├── phases/
+│   └── ai-eval/
+├── tests/                    # 화면(AppTest)·core·AI 테스트, 실제 API 호출 없음
 ├── requirements.txt
+├── pyproject.toml
 ├── .streamlit/
 │   └── config.toml
 ├── .gitignore
@@ -865,10 +887,10 @@ milkrun-ops-lab/
 - **완료 조건:** 세 시도 모두 필수 제약 통과·위험 혼합·비용 감소 개선 사례·S2 해 미발견·S3 불가능 입증, 서울의 노선 구성·방문 순서·숫자는 그대로(주소 글자만 서울의 구로), 한 시도의 작업이 다른 시도 결과에 섞이지 않음
 
 ### Stage 3 — 비교 및 AI
-- [ ] Scenario History의 고정 복사본 저장/새 Draft로 다시 편집/조건부 비교/CSV·JSON 내보내기
-- [ ] AI Analyst 공통 패널
-- [ ] 조회/비교 도구 및 가드레일
-- [ ] AI 평가 10문항 및 테스트 로그
+- [x] Scenario History의 고정 복사본 저장/새 Draft로 다시 편집/조건부 비교/CSV·JSON 내보내기
+- [x] AI Analyst 공통 패널
+- [x] 조회/비교 도구 및 가드레일
+- [x] AI 평가 10문항 및 테스트 로그 (회귀 3문항을 더해 13문항, 2026-11-19 모두 합격)
 - **완료 조건:** AI 설명이 화면별 데이터 기준·입력 버전·계산 결과·비교 조건과 일치하고 오래된 검증을 인용하지 않으며 원본/저장안을 수정하지 않음
 
 ### Stage 4 — 데모 배포

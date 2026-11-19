@@ -7,7 +7,7 @@
 - `plan/`: 기획서. 현재 기획은 `milkrun_ops_lab_mvp_plan_v2.md` 하나다
 - `core/`: 데이터 로딩, Baseline, KPI, 시나리오, 재배정, 경로 계산, 제약 검증, 비교. Streamlit 없이 실행·테스트할 수 있게 둔다
 - `pages/`: Streamlit 화면 4개. 계산은 `core/`를 부르고 여기에 두지 않는다. 진입점 `app.py`는 루트에 둔다
-- `ui/`: 여러 화면이 함께 쓰는 Baseline 데이터 캐시, 공통 화면 요소, 차트, (Phase 3) AI 패널
+- `ui/`: 여러 화면이 함께 쓰는 Baseline 데이터 캐시, 공통 화면 요소, 차트, AI 패널
 - `ai/`: AI Analyst, 도구, 프롬프트. 숫자는 도구가 돌려준 `core/` 계산 결과만 쓴다
 - `data/raw/`: 내려받은 원본 데이터. 고치지 않는다
 - `data/demo/`: 원본에서 가공한 데모 데이터. 시도마다 폴더 하나(`data/demo/<시도 key>/`)에 고정한 Baseline과 개선 성공 사례
@@ -19,12 +19,14 @@
 - `docs/phases/`: Phase 완료 기록 `phase-<N>.md`. 기획서의 Stage N이 Phase N이다(Stage 2.5 → `phase-2.5.md`). 작성 시점 기록이며 현재 코드의 근거로 쓰지 않는다
 
 ## 파일 지도
-- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.6. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
+- `plan/milkrun_ops_lab_mvp_plan_v2.md`: MVP 기획서 v2.7. 데이터, KPI, 도메인 규칙, 화면, AI 정책, 폴더 구조, 요구사항, 수용 테스트, Stage 계획
 - `README.md`, `README_ko.md`: 프로젝트 소개(영어·한국어). 데이터 출처, 데모 조건, 실행 방법, Phase 상태 표, 한계. Phase가 끝나면 `readme-update`로 갱신한다
 - `docs/phases/phase-0.md`: Phase 0 완료 기록. 원본 출처·해시, 용량 비교표, 선택 Baseline, 개선 사례, S2·S3 결과, 가상 주소 대응, 남길 결정
 - `docs/phases/phase-1.md`: Phase 1 완료 기록. DuckDB 테이블·SQL KPI와 교차 검증(허용 오차), 가상 시각 규칙, 화면 구성, 남길 결정, Phase 2로 넘기는 것
 - `docs/phases/phase-2.md`: Phase 2 완료 기록. 조작 목록 재생 구조, 상태 판정, Draft KPI SQL, 확인한 숫자(S1~S3, Undo, S13), 시뮬레이션 화면 구성, 남길 결정, 기획서와 다른 점, Phase 3로 넘기는 것
 - `docs/phases/phase-2.5.md`: Phase 2.5(시도 확장) 완료 기록. 시도별 확인한 숫자(Baseline 비용, S1 절감, S2·S3 대상, 노선 주소), 남길 결정, Phase 3로 넘기는 것
+- `docs/phases/phase-3.md`: Phase 3 완료 기록. 저장안·비교·AI 반복 구조, 확인한 숫자(SC-001, 물량 바꾼 SC-002), AI 실제 평가 결과·비용, 화면 구성, 남길 결정, 기획서와 다른 점, Phase 3 이후 다시 검토할 것
+- `docs/ai-eval/eval-2026-11-19.md`: Phase 3 AI 실제 평가 결과(13문항, 판정 모두 합격, 추정 $0.54)
 - `.claude/settings.json`: dev-harness의 끝낼 때 검사 hook과 권한 설정. Claude가 고치지 않는다
 - `.claude/quality.json`: 끝낼 때 검사 명령. 가상환경 Python으로 전체 pytest를 돌리고 JUnit 보고서를 남긴다. Claude가 고치지 않는다
 - `requirements.txt`: 라이브러리 목록, Python 3.12 기준 정확한 버전 고정. Streamlit Cloud 배포도 이 파일을 읽으므로 배포 때 Python 3.12를 고른다. 가상환경은 OneDrive 밖 `%USERPROFILE%\.venvs\milkrun-ops-lab`에 둔다
