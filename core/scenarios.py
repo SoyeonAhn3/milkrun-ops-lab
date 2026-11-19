@@ -4,7 +4,10 @@
 우리 클래스의 인스턴스(조작 등)를 두지 않고 JSON으로 옮길 수 있는 값만 둔다. 조작은 JSON 사전으로 두고
 다시 편집할 때 지금 코드의 조작으로 되살린다. 표는 레코드 목록이라 저장 뒤 계산 코드가 바뀌어도 숫자가 그대로다.
 """
-from dataclasses import dataclass, replace
+import csv
+import io
+import json
+from dataclasses import asdict, dataclass, replace
 from typing import Sequence
 
 import pandas as pd
@@ -19,6 +22,7 @@ DRAFT_ID = "draft"
 STATUS_TEXT = {"DRAFT": "현재안 미검증", "VALIDATED": "실행 가능 · 최적성 미보장", "INVALID": "검증 실패",
                "NO_SOLUTION_FOUND": "실행 가능 여부 미확정", "INFEASIBLE": "현재 배정·제약에서 불가능",
                "ERROR": "계산 오류"}
+EXPORT_NOTE = "시뮬레이션 예상값 · 비용 지수 · 실제 운행 실적 아님"
 COMPARISON_ROWS = ["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율", "바뀐 업체 수 (Baseline 대비)"]
 
 
@@ -201,3 +205,35 @@ def plan_list(baseline: PlanSnapshot, plans: Sequence[PlanSnapshot]) -> pd.DataF
                  p.saved_at or "—") for p in plans]
     return pd.DataFrame(rows, columns=["시나리오", "변경 요약", "운행 차량", "총 거리", "예상 총비용", "전체 적재율",
                                        "바뀐 업체", "수요 조건", "검증", "저장 시각"])
+
+
+def _reference(ref: PlanSnapshot) -> str:
+    """성과 문구의 "… 대비": 기준이 Baseline이면 기존 운영, 저장안이면 그 ID."""
+    return "기존 운영" if ref.plan_id == BASELINE_ID else ref.plan_id
+
+
+def _side(p: PlanSnapshot) -> str:
+    return p.plan_id if p.plan_id == BASELINE_ID else f"{p.plan_id} 입력 버전 {p.input_revision}"
+
+
+def comparison_csv(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnapshot) -> bytes:
+    """비교 표 → 빈 줄 → 비교 대상·조건·수요·성과 문구·예상값 표시. 엑셀에서 한글이 깨지지 않게 BOM을 붙인다."""
+    c = compare_snapshots(ref, target)
+    out = io.StringIO()
+    comparison_table(baseline, ref, target).to_csv(out, lineterminator="\n")
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow([])
+    writer.writerow(["비교 대상", f"{_side(ref)} / {_side(target)}"])
+    lines = [conditions_text(ref, target, c), demand_text(c), outcome_text(c, _reference(ref)), EXPORT_NOTE]
+    writer.writerows([line] for line in lines if line)
+    return out.getvalue().encode("utf-8-sig")
+
+
+def comparison_json(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnapshot) -> str:
+    """두 안의 저장 묶음 전체와 비교 조건·성과 문구."""
+    c = compare_snapshots(ref, target)
+    comparison = {"reference": ref.plan_id, "target": target.plan_id, "conditions": conditions_text(ref, target, c),
+                  "demand": demand_text(c), "outcome": outcome_text(c, _reference(ref)),
+                  "table": comparison_table(baseline, ref, target).reset_index().to_dict("records")}
+    return json.dumps({"note": EXPORT_NOTE, "comparison": comparison, "plans": [asdict(ref), asdict(target)]},
+                      ensure_ascii=False, indent=2)

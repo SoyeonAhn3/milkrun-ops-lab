@@ -1,5 +1,6 @@
 import dataclasses
 import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -7,7 +8,8 @@ import pytest
 
 from core.data_loader import load_rules
 from core.reassignment import ChangeDemand, MoveSupplier
-from core.scenarios import (baseline_snapshot, change_summary, compare_snapshots, comparison_table, conditions_text,
+from core.scenarios import (EXPORT_NOTE, baseline_snapshot, change_summary, compare_snapshots, comparison_csv,
+                            comparison_json, comparison_table, conditions_text,
                             demand_text, draft_from_snapshot, draft_snapshot, has_unsaved_edits, next_plan_id,
                             outcome_text, plan_list, save_snapshot, saved_id)
 from core.simulation import Draft, apply_preset, load_simulation_base
@@ -136,3 +138,18 @@ def test_plan_list_rows(base, sc1):
     assert rows.iloc[0].tolist() == ["Baseline", "현재 운영", "6", "317.05", "917.05", "63.9%", "0", "기준", "통과", "—"]
     assert rows.iloc[1]["시나리오"] == "SC-001 R05 제거" and rows.iloc[1]["저장 시각"] == "14:00"
     assert rows.iloc[1]["검증"] == "통과 · 입력 버전 5" and rows.iloc[1]["수요 조건"] == "같음"
+
+
+def test_csv_keeps_conditions_and_estimate_note(base, sc1, sc2):
+    text = comparison_csv(baseline_snapshot(base, "seoul"), sc1, sc2).decode("utf-8-sig")
+    for phrase in ("예상 총비용", "SC-001 입력 버전 5", "수요 조건이 다름: S01 10 → 20", "예상비용 변화 없음", EXPORT_NOTE):
+        assert phrase in text
+    assert comparison_csv(baseline_snapshot(base, "seoul"), sc1, sc2).startswith(b"\xef\xbb\xbf")  # 엑셀용 BOM
+
+
+def test_json_holds_both_plans_and_reparses(base, sc1):
+    b = baseline_snapshot(base, "seoul")
+    data = json.loads(comparison_json(b, b, sc1))
+    assert [p["plan_id"] for p in data["plans"]] == ["Baseline", "SC-001"]
+    assert data["plans"][1]["operations"][3] == {"type": "deactivate_route", "route_id": "R05"}
+    assert data["comparison"]["outcome"].endswith("13.5% 절감") and data["note"] == EXPORT_NOTE
