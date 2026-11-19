@@ -9,7 +9,7 @@ from core.data_loader import Sido
 from ui.baseline_data import load_sidos
 
 ACCENT = "#256abf"
-INK, SUB_INK, MUTED_INK, DISABLED_INK = "#1a1a19", "#3a3936", "#52514e", "#8a8984"
+INK, SUB_INK, MUTED_INK = "#1a1a19", "#3a3936", "#52514e"
 BORDER = "#e4e3de"
 FONT = "'Noto Sans KR', sans-serif"
 
@@ -20,6 +20,7 @@ NOTICE = ("공개 벤치마크(Solomon C101)를 가공한 가상 운영입니다
 CAPACITY_RISK, UNDERLOADED, DEADLINE_ALERT, NORMAL = "Capa 위험", "저적재", "마감 임박", "정상"
 BASELINE_BADGE, DRAFT_BADGE = "현재 운영 · Baseline", "변경안 · 시뮬레이션"
 SIM_PAGE = "pages/simulation.py"
+HISTORY_PAGE = "pages/scenario_history.py"
 # 적재 구간 → (막대 바탕, 막대 색)
 BAR_COLORS = {"NORMAL": ("#dbe6f5", ACCENT), "CAPACITY_RISK": ("#f7dada", "#d03b3b"), "UNDERLOADED": ("#fcefcc", "#fab219")}
 LOAD_BAND_STATUS = {"CAPACITY_RISK": CAPACITY_RISK, "UNDERLOADED": UNDERLOADED}
@@ -108,7 +109,7 @@ def unit(text: str) -> str:
 
 
 def sidebar(versions: Sequence[str]) -> None:
-    """공통 사이드바: 앱 이름, 메뉴 링크, 앞으로 생길 메뉴(회색, 누를 수 없음), 데이터 기준.
+    """공통 사이드바: 앱 이름, 메뉴 링크, 데이터 기준.
 
     app.py가 아니라 각 화면이 부른다. AppTest는 switch_page 뒤에 진입점이 그린 사이드바를 버리기 때문이다.
     Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 기본 메뉴는 숨기고(app.py) 메뉴 링크를 여기서 그린다.
@@ -120,14 +121,11 @@ def sidebar(versions: Sequence[str]) -> None:
     st.sidebar.page_link("pages/overview.py", label="운영 현황", icon=":material/dashboard:")
     st.sidebar.page_link("pages/route_management.py", label="노선 상세", icon=":material/route:")
     st.sidebar.page_link(SIM_PAGE, label="시뮬레이션", icon=":material/science:")
-    item = ('<div aria-disabled="true" style="display:flex;align-items:center;gap:10px;min-height:40px;'
-            f'padding:0 8px;color:{DISABLED_INK};font-size:14px">{{icon}}{{label}}</div>')
+    st.sidebar.page_link(HISTORY_PAGE, label="시나리오 기록", icon=":material/history:")
     st.sidebar.html(
-        f'<div style="font-family:{FONT}">'
-        + item.format(icon=svg_icon(CLOCK, DISABLED_INK, 18), label="시나리오 기록 · Phase 3")
-        + f'<div style="margin-top:28px;padding:0 8px;font-size:12px;line-height:1.6;color:{MUTED_INK}">'
+        f'<div style="font-family:{FONT};margin-top:28px;padding:0 8px;font-size:12px;line-height:1.6;color:{MUTED_INK}">'
         f'데이터 기준<br>Solomon C101 {sum(len(s.customers) for s in load_sidos())}곳 · 시도 {len(load_sidos())}곳<br>'
-        f'{" · ".join(versions)}</div></div>')
+        f'{" · ".join(versions)}</div>')
 
 
 def sido_select(clear: Sequence[str] = ()) -> Sido:

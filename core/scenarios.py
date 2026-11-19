@@ -207,7 +207,7 @@ def plan_list(baseline: PlanSnapshot, plans: Sequence[PlanSnapshot]) -> pd.DataF
                                        "바뀐 업체", "수요 조건", "검증", "저장 시각"])
 
 
-def _reference(ref: PlanSnapshot) -> str:
+def reference_name(ref: PlanSnapshot) -> str:
     """성과 문구의 "… 대비": 기준이 Baseline이면 기존 운영, 저장안이면 그 ID."""
     return "기존 운영" if ref.plan_id == BASELINE_ID else ref.plan_id
 
@@ -224,7 +224,7 @@ def comparison_csv(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnapsh
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow([])
     writer.writerow(["비교 대상", f"{_side(ref)} / {_side(target)}"])
-    lines = [conditions_text(ref, target, c), demand_text(c), outcome_text(c, _reference(ref)), EXPORT_NOTE]
+    lines = [conditions_text(ref, target, c), demand_text(c), outcome_text(c, reference_name(ref)), EXPORT_NOTE]
     writer.writerows([line] for line in lines if line)
     return out.getvalue().encode("utf-8-sig")
 
@@ -233,7 +233,7 @@ def comparison_json(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnaps
     """두 안의 저장 묶음 전체와 비교 조건·성과 문구."""
     c = compare_snapshots(ref, target)
     comparison = {"reference": ref.plan_id, "target": target.plan_id, "conditions": conditions_text(ref, target, c),
-                  "demand": demand_text(c), "outcome": outcome_text(c, _reference(ref)),
+                  "demand": demand_text(c), "outcome": outcome_text(c, reference_name(ref)),
                   "table": comparison_table(baseline, ref, target).reset_index().to_dict("records")}
     return json.dumps({"note": EXPORT_NOTE, "comparison": comparison, "plans": [asdict(ref), asdict(target)]},
                       ensure_ascii=False, indent=2)

@@ -109,30 +109,33 @@ def test_route_page_r05_cards_constraints_and_notes():
                    "차량은 06:07에 S23에 도착하지만 상차 가능 시간이 12:06부터라 6시간 0분을 기다립니다.",
                    "업체 한 곳 상차에는 45분이 걸립니다.",
                    "FC 복귀 (예상) 14:29 · FC 마감 16:18 · 마감 여유 1시간 49분 · 대기 합계 6시간 0분 · 상차 1곳당 45분",
-                   "시나리오 기록 · Phase 3", "Solomon C101 80곳 · 시도 3곳", "baseline-v1 · demo-v1 · cost-v1"):
+                   "Solomon C101 80곳 · 시도 3곳", "baseline-v1 · demo-v1 · cost-v1"):
         assert phrase in text, phrase
     assert (at.toggle[0].label, at.toggle[0].value) == ("주변 다른 노선 업체 보기", True)
     assert not at.button and "시뮬레이션 · Phase 2" not in text
     assert [(p.label, p.proto.page, p.proto.query_string) for p in at.main.get("page_link")] == [
         ("이 노선 시뮬레이션", "simulation", "route=R05")]
+    assert ("시나리오 기록", "scenario_history") in [(p.label, p.proto.page) for p in at.sidebar.get("page_link")]
+    assert "Phase 3" not in text
 
 
 def test_sidebar_app_name_above_menu():
-    # Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 메뉴를 숨기고, 앱 이름 → 메뉴 링크 → 앞으로 생길 메뉴 순으로 직접 그린다
+    # Streamlit 기본 메뉴 위에는 글을 넣을 수 없어 메뉴를 숨기고, 앱 이름 → 메뉴 링크 → 데이터 기준 순으로 직접 그린다
     sidebar = list(run_page(ROUTE_PAGE).sidebar.children.values())
     assert "MilkRun Ops Lab" in sidebar[0].value and "밀크런 운영 개선 시뮬레이터" in sidebar[0].value
-    assert [(e.label, e.proto.page) for e in sidebar[1:4]] == [("운영 현황", "overview"),
+    assert [(e.label, e.proto.page) for e in sidebar[1:5]] == [("운영 현황", "overview"),
                                                                ("노선 상세", "route_management"),
-                                                               ("시뮬레이션", "simulation")]
-    assert "시나리오 기록 · Phase 3" in sidebar[4].value and "Solomon C101 80곳 · 시도 3곳" in sidebar[4].value
-    assert "시뮬레이션 · Phase 2" not in sidebar[4].value
+                                                               ("시뮬레이션", "simulation"),
+                                                               ("시나리오 기록", "scenario_history")]
+    assert "Solomon C101 80곳 · 시도 3곳" in sidebar[5].value
+    assert "Phase" not in sidebar[5].value
 
 
 def test_icons_survive_html_sanitizer():
     # st.html은 DOMPurify html 프로필로 거르므로 <svg>가 지워진다. 아이콘은 SVG 데이터 이미지로 넣는다
     html = "\n".join(h.value for h in run_page(ROUTE_PAGE, route="R05").html)
     assert "<svg" not in html
-    assert html.count('src="data:image/svg+xml;base64,') >= 7   # Baseline 자물쇠, 저적재, 제약 4개, 예정 메뉴 1개
+    assert html.count('src="data:image/svg+xml;base64,') >= 6   # Baseline 자물쇠, 저적재, 제약 4개
 
 
 ROWS = ["R01 서울 서대문구 정상 58.3% · 70 5 42.42 142.42 14:33 1시간 45분",
