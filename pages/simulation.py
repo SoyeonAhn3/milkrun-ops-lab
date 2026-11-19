@@ -10,13 +10,15 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+from ai.tools import AIContext
 from core.analytics import load_band, utilization_pct
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
-from core.scenarios import (STATUS_TEXT, demand_text, draft_snapshot, next_plan_id, outcome_text, save_snapshot,
-                            saved_id)
+from core.scenarios import (BASELINE_ID, DRAFT_ID, STATUS_TEXT, baseline_snapshot, demand_text, draft_snapshot,
+                            next_plan_id, outcome_text, save_snapshot, saved_id)
 from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
                              preset_operations, risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
+from ui.ai_panel import ai_columns, ai_panel, ai_toggle
 from ui.baseline_data import load_simulation_base, sido_of_route
 from ui.charts import plan_map, route_timeline
 from ui.components import (DEADLINE_ALERT, DRAFT_BADGE, FLASK, FONT, INK, LOAD_BAND_STATUS, MUTED_INK, SUB_INK,
@@ -194,218 +196,224 @@ bg, fg = STATUS_COLORS[status]
 with title_row:
     st.html(pill(status_label(status), bg, fg), width="content")
     st.caption(f"저장됨 · {saved_as}" if saved_as else "저장 가능" if draft.can_save else "저장 잠김", width="content")
-notice()
-with st.container(horizontal=True, vertical_alignment="center", gap="small"):
-    st.caption("예시 사례", width="content")
-    for name in PRESETS:
-        st.button(preset_label(name), key=f"preset_{name}", on_click=on_preset, args=(name,))
-    st.space("stretch")
-    st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().undo()))
-    st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().reset()))
-    savable = draft.can_save and saved_as is None
-    st.text_input("이름", key="save_name", label_visibility="collapsed", placeholder=f"이름 (비우면 {next_plan_id(saved)})",
-                  disabled=not savable, width=180)
-    st.button(f"저장됨 · {saved_as}" if saved_as else "저장", key="save", disabled=not savable, on_click=on_save)
+    ai_toggle()
+main, side = ai_columns()
+if side is not None:
+    snapshots = {BASELINE_ID: baseline_snapshot(base, sido.key), DRAFT_ID: draft_snapshot(base, draft, sido.key)}
+    ai_panel(side, AIContext("simulation", sido.key, sido.name, snapshots, (DRAFT_ID,), None, rules))
+with main:
+    notice()
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.caption("예시 사례", width="content")
+        for name in PRESETS:
+            st.button(preset_label(name), key=f"preset_{name}", on_click=on_preset, args=(name,))
+        st.space("stretch")
+        st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().undo()))
+        st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().reset()))
+        savable = draft.can_save and saved_as is None
+        st.text_input("이름", key="save_name", label_visibility="collapsed", placeholder=f"이름 (비우면 {next_plan_id(saved)})",
+                      disabled=not savable, width=180)
+        st.button(f"저장됨 · {saved_as}" if saved_as else "저장", key="save", disabled=not savable, on_click=on_save)
 
-# ---- 위: 변경 작업 | 전체 경로도 | 노선 현황 ----
-edit_col, map_col, route_col = st.columns([1, 1.8, 1.2], gap="medium")
-active_ids = [r.route_id for r in preview.routes if r.active]
-selected = target = None
-restore_ids("sim_from_route", "move_supplier", "move_target", "deactivate_route", "demand_supplier")
+    # ---- 위: 변경 작업 | 전체 경로도 | 노선 현황 ----
+    edit_col, map_col, route_col = st.columns([1, 1.8, 1.2], gap="medium")
+    active_ids = [r.route_id for r in preview.routes if r.active]
+    selected = target = None
+    restore_ids("sim_from_route", "move_supplier", "move_target", "deactivate_route", "demand_supplier")
 
-with edit_col:
-    section_header("변경 작업")
-    kind = st.radio("작업 종류", OP_KINDS, key="op_kind", label_visibility="collapsed")
-    if kind == "업체 재배정":
-        sources = [r.route_id for r in preview.routes if r.supplier_ids]
-        if st.session_state.get("sim_from_route") not in sources:
-            st.session_state.sim_from_route = sources[0]
-        source = st.selectbox("출발 노선", sources, key="sim_from_route", format_func=route_label)
-        selected = st.selectbox("업체", plans[source].supplier_ids, key="move_supplier", format_func=supplier_label)
-        target = st.selectbox("대상 노선", [rid for rid in active_ids if rid != source], key="move_target",
-                              format_func=target_label)
-        if target is not None:
-            near, dist = nearest_supplier(base, selected, plans[target])
-            where = f"{target}의 가장 가까운 업체({near})" if near else f"{target}에 업체가 없어 FC"
-            st.caption(f"{selected}에서 {where}까지 거리 {dist:.2f} · 실행 전 가늠값")
-        ready = target is not None
-    elif kind == "노선 운행 제외":
-        target = st.selectbox("운행 제외할 노선", active_ids, key="deactivate_route", format_func=route_label)
-        if target is not None and plans[target].supplier_ids:
-            st.caption(f"남은 업체 {len(plans[target].supplier_ids)}곳은 다른 노선으로 옮겨야 검증을 통과합니다.")
-        ready = target is not None
-    else:
-        selected = st.selectbox("업체", sorted(base.suppliers), key="demand_supplier", on_change=on_demand_supplier,
-                                format_func=demand_supplier_label)
-        if "demand_value" not in st.session_state:
-            st.session_state.demand_value = preview.suppliers[selected].base_demand
-        value = st.number_input("새 물량", min_value=0, max_value=capacity, step=1, key="demand_value")
-        original = base.suppliers[selected].base_demand
-        change = f" ({(value - original) * 100 / original:+.1f}%)" if original else ""
-        st.caption(f"원래 물량 {original} → {value}{change}")
-        ready = True
-    st.button("변경 추가", key="add_op", type="primary", disabled=not ready, on_click=on_add)
+    with edit_col:
+        section_header("변경 작업")
+        kind = st.radio("작업 종류", OP_KINDS, key="op_kind", label_visibility="collapsed")
+        if kind == "업체 재배정":
+            sources = [r.route_id for r in preview.routes if r.supplier_ids]
+            if st.session_state.get("sim_from_route") not in sources:
+                st.session_state.sim_from_route = sources[0]
+            source = st.selectbox("출발 노선", sources, key="sim_from_route", format_func=route_label)
+            selected = st.selectbox("업체", plans[source].supplier_ids, key="move_supplier", format_func=supplier_label)
+            target = st.selectbox("대상 노선", [rid for rid in active_ids if rid != source], key="move_target",
+                                  format_func=target_label)
+            if target is not None:
+                near, dist = nearest_supplier(base, selected, plans[target])
+                where = f"{target}의 가장 가까운 업체({near})" if near else f"{target}에 업체가 없어 FC"
+                st.caption(f"{selected}에서 {where}까지 거리 {dist:.2f} · 실행 전 가늠값")
+            ready = target is not None
+        elif kind == "노선 운행 제외":
+            target = st.selectbox("운행 제외할 노선", active_ids, key="deactivate_route", format_func=route_label)
+            if target is not None and plans[target].supplier_ids:
+                st.caption(f"남은 업체 {len(plans[target].supplier_ids)}곳은 다른 노선으로 옮겨야 검증을 통과합니다.")
+            ready = target is not None
+        else:
+            selected = st.selectbox("업체", sorted(base.suppliers), key="demand_supplier", on_change=on_demand_supplier,
+                                    format_func=demand_supplier_label)
+            if "demand_value" not in st.session_state:
+                st.session_state.demand_value = preview.suppliers[selected].base_demand
+            value = st.number_input("새 물량", min_value=0, max_value=capacity, step=1, key="demand_value")
+            original = base.suppliers[selected].base_demand
+            change = f" ({(value - original) * 100 / original:+.1f}%)" if original else ""
+            st.caption(f"원래 물량 {original} → {value}{change}")
+            ready = True
+        st.button("변경 추가", key="add_op", type="primary", disabled=not ready, on_click=on_add)
 
-    section_header("변경 이력")
-    html_block("".join(f"<div>{i}. {describe(op)}</div>" for i, op in enumerate(draft.operations, start=1))
-               or f'<span style="color:{MUTED_INK}">아직 변경이 없습니다.</span>')
+        section_header("변경 이력")
+        html_block("".join(f"<div>{i}. {describe(op)}</div>" for i, op in enumerate(draft.operations, start=1))
+                   or f'<span style="color:{MUTED_INK}">아직 변경이 없습니다.</span>')
 
-computed = current and result.kpis is not None
-shown = result.replay.routes if computed else preview.routes  # 실행 뒤에는 계산한 방문 순서
+    computed = current and result.kpis is not None
+    shown = result.replay.routes if computed else preview.routes  # 실행 뒤에는 계산한 방문 순서
 
-with map_col:
-    section_header("전체 경로도", "" if computed else "선은 기존 경로 · 점 색은 현재 배정",
-                   "점선 기존 · 실선 예상" if computed else "실행하면 바뀐 노선의 새 경로가 그려집니다")
-    st.plotly_chart(plan_map(preview.suppliers, base.routes, shown, computed, rules, selected, target),
-                    width="stretch", config={"displayModeBar": False, "scrollZoom": True})
+    with map_col:
+        section_header("전체 경로도", "" if computed else "선은 기존 경로 · 점 색은 현재 배정",
+                       "점선 기존 · 실선 예상" if computed else "실행하면 바뀐 노선의 새 경로가 그려집니다")
+        st.plotly_chart(plan_map(preview.suppliers, base.routes, shown, computed, rules, selected, target),
+                        width="stretch", config={"displayModeBar": False, "scrollZoom": True})
 
-with route_col:
-    section_header("노선 현황", "" if computed else "적재는 바로 계산 · 시간·경로 미검증")
-    rows = []
-    for r in shown:
-        before = baseline_routes.loc[r.route_id]
-        ids = " ".join(sid if original_route[sid] == r.route_id
-                       else f'<span style="background:{NEW_BG};border-radius:3px;padding:0 3px">{sid}</span>'
-                       for sid in r.supplier_ids)
-        removed = [sid for sid in before_plans[r.route_id].supplier_ids if sid not in r.supplier_ids]
-        gone = " ".join(f'<span style="color:{MUTED_INK};text-decoration:line-through">({sid})</span>' for sid in removed)
-        head = f'<b>{r.route_id}</b> <span style="color:{SUB_INK}">{region[r.route_id]}</span>'
-        if not r.active:
-            rows.append(f'<div style="color:{MUTED_INK}">{head} <span style="text-decoration:line-through">운행 제외</span>'
-                        f' · 남은 업체 {len(r.supplier_ids)}곳 {ids}<div>{gone}</div></div>')
-            continue
-        load = load_of(r.route_id)
-        util = utilization_pct(load, capacity)
-        band = load_band(util, rules)
-        badge = status_badges([LOAD_BAND_STATUS[band]] if band in LOAD_BAND_STATUS else [])
-        warn = (f'<div style="color:{RED};font-size:12px">업체 {len(r.supplier_ids)}곳 · 운행 제외하거나 업체를 '
-                f'{rules.min_suppliers_per_route}곳 이상으로</div>'
-                if len(r.supplier_ids) < rules.min_suppliers_per_route else "")
-        rows.append(f'<div>{head} {badge}<div style="display:flex;align-items:center;gap:8px">'
-                    f'{load_bar(band, util)}<span style="white-space:nowrap">{before.utilization_pct:.1f}% → '
-                    f'<b>{util:.1f}%</b> · {load}</span></div><div>{ids or "업체 없음"} {gone}</div>{warn}</div>')
-    leftover = sum(len(r.supplier_ids) for r in preview.routes if not r.active)
-    html_block('<div style="display:flex;flex-direction:column;gap:10px">' + "".join(rows) + "</div>"
-               f'<div style="margin-top:8px;color:{SUB_INK}">미배정 업체 {leftover}곳'
-               + (" (운행 제외 노선에 남음)" if leftover else "") + "</div>")
-    st.button("시뮬레이션 실행", key="run", type="primary", disabled=current or not draft.operations,
-              on_click=lambda: set_draft(session_draft().run(base)))
+    with route_col:
+        section_header("노선 현황", "" if computed else "적재는 바로 계산 · 시간·경로 미검증")
+        rows = []
+        for r in shown:
+            before = baseline_routes.loc[r.route_id]
+            ids = " ".join(sid if original_route[sid] == r.route_id
+                           else f'<span style="background:{NEW_BG};border-radius:3px;padding:0 3px">{sid}</span>'
+                           for sid in r.supplier_ids)
+            removed = [sid for sid in before_plans[r.route_id].supplier_ids if sid not in r.supplier_ids]
+            gone = " ".join(f'<span style="color:{MUTED_INK};text-decoration:line-through">({sid})</span>' for sid in removed)
+            head = f'<b>{r.route_id}</b> <span style="color:{SUB_INK}">{region[r.route_id]}</span>'
+            if not r.active:
+                rows.append(f'<div style="color:{MUTED_INK}">{head} <span style="text-decoration:line-through">운행 제외</span>'
+                            f' · 남은 업체 {len(r.supplier_ids)}곳 {ids}<div>{gone}</div></div>')
+                continue
+            load = load_of(r.route_id)
+            util = utilization_pct(load, capacity)
+            band = load_band(util, rules)
+            badge = status_badges([LOAD_BAND_STATUS[band]] if band in LOAD_BAND_STATUS else [])
+            warn = (f'<div style="color:{RED};font-size:12px">업체 {len(r.supplier_ids)}곳 · 운행 제외하거나 업체를 '
+                    f'{rules.min_suppliers_per_route}곳 이상으로</div>'
+                    if len(r.supplier_ids) < rules.min_suppliers_per_route else "")
+            rows.append(f'<div>{head} {badge}<div style="display:flex;align-items:center;gap:8px">'
+                        f'{load_bar(band, util)}<span style="white-space:nowrap">{before.utilization_pct:.1f}% → '
+                        f'<b>{util:.1f}%</b> · {load}</span></div><div>{ids or "업체 없음"} {gone}</div>{warn}</div>')
+        leftover = sum(len(r.supplier_ids) for r in preview.routes if not r.active)
+        html_block('<div style="display:flex;flex-direction:column;gap:10px">' + "".join(rows) + "</div>"
+                   f'<div style="margin-top:8px;color:{SUB_INK}">미배정 업체 {leftover}곳'
+                   + (" (운행 제외 노선에 남음)" if leftover else "") + "</div>")
+        st.button("시뮬레이션 실행", key="run", type="primary", disabled=current or not draft.operations,
+                  on_click=lambda: set_draft(session_draft().run(base)))
 
-# ---- 아래: 결과 ----
-st.divider()
-if result is None:
-    st.info("시뮬레이션 실행을 누르면 결과가 나옵니다.")
-    st.stop()
-if not current:
-    st.warning("이전 입력의 결과 · 현재안 미검증. 시뮬레이션 실행을 다시 누르세요.")
-replay = result.replay
+    # ---- 아래: 결과 ----
+    st.divider()
+    if result is None:
+        st.info("시뮬레이션 실행을 누르면 결과가 나옵니다.")
+        st.stop()
+    if not current:
+        st.warning("이전 입력의 결과 · 현재안 미검증. 시뮬레이션 실행을 다시 누르세요.")
+    replay = result.replay
 
-if result.kpis is None:
-    section_header("결과")
-    html_block("해를 찾지 못한 노선이 있어 거리·비용을 계산하지 않았습니다.<br>"
-               + "<br>".join(f"{rid} · {ROUTE_RESULT_TEXT[r.status]}" + (f" · {html.escape(r.detail)}" if r.detail else "")
-                             for rid, r in replay.route_results.items() if r.status != "FOUND"))
-else:
-    deltas = route_deltas(base, result)
-    section_header("손댄 노선 전후", "기존 → 예상")
-    lines = []
-    for d in deltas:
-        if not d.active:
-            lines.append(f"<b>{d.route_id}</b> 운행 제외 · 거리 {d.distance[0]:.2f} → 0 · 적재율 {d.utilization[0]:.1f}% → -")
-            continue
-        warn = (f' <span style="color:{RED};font-weight:600">동선 확인 필요</span>' if d.detour else "")
-        lines.append(
-            f"<b>{d.route_id}</b>{warn}<br>"
-            f"거리 {d.distance[0]:.2f} → {d.distance[1]:.2f} ({d.distance_ratio:.2f}배) · "
-            f"운행 시간 {to_duration(d.duration[0], rules)} → {to_duration(d.duration[1], rules)} "
-            f"({d.duration_ratio:.2f}배) · FC 복귀 {to_clock(d.return_time[0], rules)} → "
-            f"{to_clock(d.return_time[1], rules)} ({signed_duration(d.return_time[1] - d.return_time[0])}) · "
-            f"적재율 {d.utilization[0]:.1f}% → {d.utilization[1]:.1f}%")
-    html_block("<br>".join(lines) or "기존과 달라진 노선이 없습니다.")
-    st.caption(f"동선 확인 필요: 노선 거리나 운행 시간이 기존의 {rules.detour_alert_ratio:g}배 이상. "
-               "검증 결과와 저장 가능 여부는 바꾸지 않는 표시입니다.")
-
-    section_header("전체 비교")
-    c = comparison if current else compare(base, result)
-    st.table(pd.DataFrame(
-        [[f"{c.before['vehicles_used']}", f"{c.before['total_distance']:.2f}", f"{c.before['total_cost']:.2f}",
-          f"{c.before['overall_utilization_pct']:.1f}%"],
-         [f"{c.after['vehicles_used']}", f"{c.after['total_distance']:.2f}", f"{c.after['total_cost']:.2f}",
-          f"{c.after['overall_utilization_pct']:.1f}%"],
-         [f"{c.diff('vehicles_used'):+d}", f"{c.diff('total_distance'):+.2f}",
-          f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)", f"{c.diff('overall_utilization_pct'):+.1f}%p"]],
-        index=["기존", "예상", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
-    resolved, new = risk_changes(base, result)
-    lines = [f"비교 조건{'' if current else '(이전 입력)'}: 업체별 수요 {'동일' if c.same_demand else '다름'}"
-             f" · 운영 규칙·비용 기준 기존과 같음 · 검증 기존 통과 / 예상 {status_label(result.status) if current else STATUS_TEXT['DRAFT']}"]
-    if c.demand_changes:
-        lines.append(demand_text(c))
-    if current and result.status == "VALIDATED":
-        lines.append(f"<b>{outcome_text(c)}</b>")
-    elif result.status != "VALIDATED":
-        lines.append("검증을 통과하지 못한 안이라 위 값은 미리보기입니다.")
-    lines.append(f'<span style="color:{GREEN}">해소된 위험</span>: '
-                 + (", ".join(f"{rid} {RISK_TEXT[risk]}" for rid, risk in resolved) or "없음"))
-    lines.append(f'<span style="color:{RED}">새로 생긴 위험</span>: '
-                 + (", ".join(f"{rid} {RISK_TEXT[risk]}" for rid, risk in new) or "없음"))
-    if any(d.detour for d in deltas):
-        lines.append(f'<span style="color:{RED}">동선 확인 필요</span>: '
-                     + ", ".join(d.route_id for d in deltas if d.detour))
-    html_block("<br>".join(lines))
-    st.caption("기준 버전: " + " · ".join(base.baseline.versions))
-
-timeline_tab, change_tab, check_tab = st.tabs(["타임라인", "노선 변경", "제약 검사"])
-
-with timeline_tab:
     if result.kpis is None:
-        st.caption("해를 찾지 못한 노선이 있어 타임라인이 없습니다.")
+        section_header("결과")
+        html_block("해를 찾지 못한 노선이 있어 거리·비용을 계산하지 않았습니다.<br>"
+                   + "<br>".join(f"{rid} · {ROUTE_RESULT_TEXT[r.status]}" + (f" · {html.escape(r.detail)}" if r.detail else "")
+                                 for rid, r in replay.route_results.items() if r.status != "FOUND"))
     else:
-        after_routes = result.kpis[0].set_index("route_id")
+        deltas = route_deltas(base, result)
+        section_header("손댄 노선 전후", "기존 → 예상")
+        lines = []
         for d in deltas:
             if not d.active:
-                st.caption(f"{d.route_id}는 운행 제외되어 예상 타임라인이 없습니다.")
+                lines.append(f"<b>{d.route_id}</b> 운행 제외 · 거리 {d.distance[0]:.2f} → 0 · 적재율 {d.utilization[0]:.1f}% → -")
                 continue
-            left, right = st.columns(2, gap="medium")
-            with left:
-                section_header(f"{d.route_id} · 기존")
-                st.plotly_chart(route_timeline(base.baseline.stops, baseline_routes.loc[d.route_id], rules),
-                                width="stretch", config={"displayModeBar": False})
-            with right:
-                section_header(f"{d.route_id} · 예상")
-                st.plotly_chart(route_timeline(result.kpis[1], after_routes.loc[d.route_id], rules),
-                                width="stretch", config={"displayModeBar": False})
+            warn = (f' <span style="color:{RED};font-weight:600">동선 확인 필요</span>' if d.detour else "")
+            lines.append(
+                f"<b>{d.route_id}</b>{warn}<br>"
+                f"거리 {d.distance[0]:.2f} → {d.distance[1]:.2f} ({d.distance_ratio:.2f}배) · "
+                f"운행 시간 {to_duration(d.duration[0], rules)} → {to_duration(d.duration[1], rules)} "
+                f"({d.duration_ratio:.2f}배) · FC 복귀 {to_clock(d.return_time[0], rules)} → "
+                f"{to_clock(d.return_time[1], rules)} ({signed_duration(d.return_time[1] - d.return_time[0])}) · "
+                f"적재율 {d.utilization[0]:.1f}% → {d.utilization[1]:.1f}%")
+        html_block("<br>".join(lines) or "기존과 달라진 노선이 없습니다.")
+        st.caption(f"동선 확인 필요: 노선 거리나 운행 시간이 기존의 {rules.detour_alert_ratio:g}배 이상. "
+                   "검증 결과와 저장 가능 여부는 바꾸지 않는 표시입니다.")
 
-with change_tab:
-    moves = moved_suppliers(base.routes, replay.routes)
-    order_lines = [f"{r.route_id}: {' → '.join(before_plans[r.route_id].supplier_ids)}  ⇒  "
-                   + ("운행 제외" if not r.active else " → ".join(r.supplier_ids) or "업체 없음")
-                   for r in replay.routes if r != before_plans[r.route_id]]
-    html_block(
-        "<b>노선을 옮긴 업체</b><br>" + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in moves) or "없음")
-        + "<br><br><b>물량을 바꾼 업체</b><br>"
-        + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in demand_changes(base, replay.suppliers)) or "없음")
-        + "<br><br><b>방문 순서 (기존 ⇒ 예상)</b><br>" + ("<br>".join(order_lines) or "변화 없음"))
+        section_header("전체 비교")
+        c = comparison if current else compare(base, result)
+        st.table(pd.DataFrame(
+            [[f"{c.before['vehicles_used']}", f"{c.before['total_distance']:.2f}", f"{c.before['total_cost']:.2f}",
+              f"{c.before['overall_utilization_pct']:.1f}%"],
+             [f"{c.after['vehicles_used']}", f"{c.after['total_distance']:.2f}", f"{c.after['total_cost']:.2f}",
+              f"{c.after['overall_utilization_pct']:.1f}%"],
+             [f"{c.diff('vehicles_used'):+d}", f"{c.diff('total_distance'):+.2f}",
+              f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)", f"{c.diff('overall_utilization_pct'):+.1f}%p"]],
+            index=["기존", "예상", "차이"], columns=["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율"]))
+        resolved, new = risk_changes(base, result)
+        lines = [f"비교 조건{'' if current else '(이전 입력)'}: 업체별 수요 {'동일' if c.same_demand else '다름'}"
+                 f" · 운영 규칙·비용 기준 기존과 같음 · 검증 기존 통과 / 예상 {status_label(result.status) if current else STATUS_TEXT['DRAFT']}"]
+        if c.demand_changes:
+            lines.append(demand_text(c))
+        if current and result.status == "VALIDATED":
+            lines.append(f"<b>{outcome_text(c)}</b>")
+        elif result.status != "VALIDATED":
+            lines.append("검증을 통과하지 못한 안이라 위 값은 미리보기입니다.")
+        lines.append(f'<span style="color:{GREEN}">해소된 위험</span>: '
+                     + (", ".join(f"{rid} {RISK_TEXT[risk]}" for rid, risk in resolved) or "없음"))
+        lines.append(f'<span style="color:{RED}">새로 생긴 위험</span>: '
+                     + (", ".join(f"{rid} {RISK_TEXT[risk]}" for rid, risk in new) or "없음"))
+        if any(d.detour for d in deltas):
+            lines.append(f'<span style="color:{RED}">동선 확인 필요</span>: '
+                         + ", ".join(d.route_id for d in deltas if d.detour))
+        html_block("<br>".join(lines))
+        st.caption("기준 버전: " + " · ".join(base.baseline.versions))
 
-with check_tab:
-    lines = ["<b>손댄 노선의 방문 순서 계산</b>"]
-    lines += [f"{rid} · {ROUTE_RESULT_TEXT[r.status]}" + (f" · {html.escape(r.detail)}" if r.detail else "")
-              for rid, r in replay.route_results.items()] or ["손댄 운행 노선 없음"]
-    lines.append("<br><b>필수 제약</b>")
-    if replay.check is None:
-        lines.append("해를 찾지 못한 노선이 있어 전체 계획을 검증하지 않았습니다.")
-    else:
-        for code, name in CHECKS:
-            found = [v for v in replay.check.violations if v.code == code]
-            mark = (f'<span style="color:{RED};font-weight:600">위반</span>' if found
-                    else f'<span style="color:{GREEN};font-weight:600">통과</span>')
-            detail = "; ".join(" ".join(x for x in (v.route_id, v.supplier_id, v.detail) if x) for v in found)
-            lines.append(f"{code} {name} · {mark}" + (f" · {html.escape(detail)}" if detail else ""))
-        lines.append(f'<span style="color:{MUTED_INK}">V04 상차 소요·V05 이동·대기는 시각 계산식으로 보장됩니다.</span>')
-    if result.kpis is not None:
-        lines.append("<br><b>노선별 FC 마감 여유 · 가장 작은 상차 시작 여유</b>")
-        for r in result.kpis[0].itertuples():
-            pickup = "-" if pd.isna(r.min_pickup_slack) else to_duration(r.min_pickup_slack, rules)  # 방문 없는 노선
-            negative = r.fc_slack < 0 or r.min_pickup_slack < 0
-            lines.append(f'<span style="color:{RED if negative else INK}">{r.route_id} · FC 마감 여유 '
-                         f'{to_duration(r.fc_slack, rules)} · 상차 시작 여유 {pickup}</span>')
-    html_block("<br>".join(lines))
+    timeline_tab, change_tab, check_tab = st.tabs(["타임라인", "노선 변경", "제약 검사"])
+
+    with timeline_tab:
+        if result.kpis is None:
+            st.caption("해를 찾지 못한 노선이 있어 타임라인이 없습니다.")
+        else:
+            after_routes = result.kpis[0].set_index("route_id")
+            for d in deltas:
+                if not d.active:
+                    st.caption(f"{d.route_id}는 운행 제외되어 예상 타임라인이 없습니다.")
+                    continue
+                left, right = st.columns(2, gap="medium")
+                with left:
+                    section_header(f"{d.route_id} · 기존")
+                    st.plotly_chart(route_timeline(base.baseline.stops, baseline_routes.loc[d.route_id], rules),
+                                    width="stretch", config={"displayModeBar": False})
+                with right:
+                    section_header(f"{d.route_id} · 예상")
+                    st.plotly_chart(route_timeline(result.kpis[1], after_routes.loc[d.route_id], rules),
+                                    width="stretch", config={"displayModeBar": False})
+
+    with change_tab:
+        moves = moved_suppliers(base.routes, replay.routes)
+        order_lines = [f"{r.route_id}: {' → '.join(before_plans[r.route_id].supplier_ids)}  ⇒  "
+                       + ("운행 제외" if not r.active else " → ".join(r.supplier_ids) or "업체 없음")
+                       for r in replay.routes if r != before_plans[r.route_id]]
+        html_block(
+            "<b>노선을 옮긴 업체</b><br>" + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in moves) or "없음")
+            + "<br><br><b>물량을 바꾼 업체</b><br>"
+            + ("<br>".join(f"{sid} {a} → {b}" for sid, a, b in demand_changes(base, replay.suppliers)) or "없음")
+            + "<br><br><b>방문 순서 (기존 ⇒ 예상)</b><br>" + ("<br>".join(order_lines) or "변화 없음"))
+
+    with check_tab:
+        lines = ["<b>손댄 노선의 방문 순서 계산</b>"]
+        lines += [f"{rid} · {ROUTE_RESULT_TEXT[r.status]}" + (f" · {html.escape(r.detail)}" if r.detail else "")
+                  for rid, r in replay.route_results.items()] or ["손댄 운행 노선 없음"]
+        lines.append("<br><b>필수 제약</b>")
+        if replay.check is None:
+            lines.append("해를 찾지 못한 노선이 있어 전체 계획을 검증하지 않았습니다.")
+        else:
+            for code, name in CHECKS:
+                found = [v for v in replay.check.violations if v.code == code]
+                mark = (f'<span style="color:{RED};font-weight:600">위반</span>' if found
+                        else f'<span style="color:{GREEN};font-weight:600">통과</span>')
+                detail = "; ".join(" ".join(x for x in (v.route_id, v.supplier_id, v.detail) if x) for v in found)
+                lines.append(f"{code} {name} · {mark}" + (f" · {html.escape(detail)}" if detail else ""))
+            lines.append(f'<span style="color:{MUTED_INK}">V04 상차 소요·V05 이동·대기는 시각 계산식으로 보장됩니다.</span>')
+        if result.kpis is not None:
+            lines.append("<br><b>노선별 FC 마감 여유 · 가장 작은 상차 시작 여유</b>")
+            for r in result.kpis[0].itertuples():
+                pickup = "-" if pd.isna(r.min_pickup_slack) else to_duration(r.min_pickup_slack, rules)  # 방문 없는 노선
+                negative = r.fc_slack < 0 or r.min_pickup_slack < 0
+                lines.append(f'<span style="color:{RED if negative else INK}">{r.route_id} · FC 마감 여유 '
+                             f'{to_duration(r.fc_slack, rules)} · 상차 시작 여유 {pickup}</span>')
+        html_block("<br>".join(lines))

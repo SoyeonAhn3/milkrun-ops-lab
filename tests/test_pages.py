@@ -69,7 +69,7 @@ def test_route_page_fc_label_sits_left_of_address_note():
     row = next(b for b in at.main.children.values()
                if hasattr(b, "children") and any(getattr(c, "type", "") == "selectbox" for c in b.children.values()))
     assert [getattr(c, "label", None) or c.value for c in list(row.children.values())[1:]] == [
-        "시도", "노선 (경기)", "FC 의정부시 (가상)", "가상 배치 주소 · 실제 위치 아님"]
+        "시도", "노선 (경기)", "FC 의정부시 (가상)", "가상 배치 주소 · 실제 위치 아님", "AI Analyst 열기"]
 
 
 def test_route_page_follows_sido_chosen_elsewhere():
@@ -112,7 +112,7 @@ def test_route_page_r05_cards_constraints_and_notes():
                    "Solomon C101 80곳 · 시도 3곳", "baseline-v1 · demo-v1 · cost-v1"):
         assert phrase in text, phrase
     assert (at.toggle[0].label, at.toggle[0].value) == ("주변 다른 노선 업체 보기", True)
-    assert not at.button and "시뮬레이션 · Phase 2" not in text
+    assert [b.key for b in at.button] == ["ai_toggle"] and "시뮬레이션 · Phase 2" not in text
     assert [(p.label, p.proto.page, p.proto.query_string) for p in at.main.get("page_link")] == [
         ("이 노선 시뮬레이션", "simulation", "route=R05")]
     assert ("시나리오 기록", "scenario_history") in [(p.label, p.proto.page) for p in at.sidebar.get("page_link")]
@@ -179,7 +179,7 @@ def test_overview_cards_risks_and_notes():
                    "적재율 막대 기준: 저적재 50% 미만 · Capa 위험 90% 이상 · (예상) = 모델 계산값 · 시각은 가상 시각",
                    "R06의 50.0%는 저적재 기준(50% 미만)에 들지 않아 정상입니다."):
         assert phrase in text, phrase
-    assert not at.button and "시뮬레이션 시작 · Phase 2" not in text
+    assert [b.key for b in at.button] == ["ai_toggle"] and "시뮬레이션 시작 · Phase 2" not in text
 
 
 def test_overview_route_rows_in_order():
