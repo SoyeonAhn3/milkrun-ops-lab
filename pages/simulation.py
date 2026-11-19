@@ -11,6 +11,7 @@ import streamlit as st
 
 from core.analytics import load_band, utilization_pct
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
+from core.scenarios import STATUS_TEXT, demand_text, outcome_text
 from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
                              preset_operations, risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
@@ -19,9 +20,6 @@ from ui.charts import plan_map, route_timeline
 from ui.components import (DEADLINE_ALERT, DRAFT_BADGE, FLASK, FONT, INK, LOAD_BAND_STATUS, MUTED_INK, SUB_INK,
                            load_bar, notice, page_title, section_header, sidebar, sido_select, status_badges)
 
-STATUS_TEXT = {"DRAFT": "현재안 미검증", "VALIDATED": "실행 가능 · 최적성 미보장", "INVALID": "검증 실패",
-               "NO_SOLUTION_FOUND": "실행 가능 여부 미확정", "INFEASIBLE": "현재 배정·제약에서 불가능",
-               "ERROR": "계산 오류"}
 COST_UP = "실행 가능하지만 비용 증가"
 # 상태 → (배경, 글자색)
 STATUS_COLORS = {"DRAFT": ("#efefec", "#45464a"), "VALIDATED": ("#e3f1e3", "#1e6b34"),
@@ -323,17 +321,9 @@ else:
     lines = [f"비교 조건{'' if current else '(이전 입력)'}: 업체별 수요 {'동일' if c.same_demand else '다름'}"
              f" · 운영 규칙·비용 기준 기존과 같음 · 검증 기존 통과 / 예상 {status_label(result.status) if current else STATUS_TEXT['DRAFT']}"]
     if c.demand_changes:
-        lines.append("수요 조건이 다름: " + ", ".join(f"{sid} {old} → {new_}" for sid, old, new_ in c.demand_changes))
+        lines.append(demand_text(c))
     if current and result.status == "VALIDATED":
-        pct = abs(c.cost_pct)
-        if c.cost_diff < 0 and c.same_demand:
-            lines.append(f"<b>노선 통합/업체 재배정으로 시뮬레이션상 예상 운송비 지수 {pct:.1f}% 절감</b>")
-        elif c.cost_diff < 0:
-            lines.append(f"<b>변경된 물량 조건에 맞춰 배차를 조정한 결과, 기존 운영 대비 예상비용 {pct:.1f}% 절감</b>")
-        elif c.cost_diff > 0:
-            lines.append(f"<b>예상비용 증가 {pct:.1f}%</b>")
-        else:
-            lines.append("<b>예상비용 변화 없음</b>")
+        lines.append(f"<b>{outcome_text(c)}</b>")
     elif result.status != "VALIDATED":
         lines.append("검증을 통과하지 못한 안이라 위 값은 미리보기입니다.")
     lines.append(f'<span style="color:{GREEN}">해소된 위험</span>: '

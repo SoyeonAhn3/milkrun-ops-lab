@@ -50,6 +50,16 @@ def test_s1_button_shows_validated_result():
     assert at.button(key="save").disabled
 
 
+
+def test_changed_demand_result_shows_demand_condition_and_conditional_saving():
+    at = click(run_page(), "preset_S1")
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S01").run()
+    at.number_input(key="demand_value").set_value(20).run()
+    text = page_text(click(click(at, "add_op"), "run"))
+    assert "수요 조건이 다름: S01 10 → 20" in text
+    assert "변경된 물량 조건에 맞춰 배차를 조정한 결과, 기존 운영 대비 예상비용 13.5% 절감" in text
+
 def test_edit_after_run_shows_stale_result_and_locks_save():
     at = click(run_page(), "preset_S1")
     at.radio(key="op_kind").set_value("물량 변경").run()

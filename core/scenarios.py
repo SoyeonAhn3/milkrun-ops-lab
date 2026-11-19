@@ -11,10 +11,15 @@ import pandas as pd
 
 from core.constraint_validator import RoutePlan
 from core.reassignment import assign, operation_from_json, operation_to_json
-from core.simulation import Draft, SimulationBase, start_from
+from core.simulation import Comparison, Draft, SimulationBase, moved_suppliers, start_from
 
 BASELINE_ID = "Baseline"
 DRAFT_ID = "draft"
+# 상태 → 화면·AI·내려받기의 글
+STATUS_TEXT = {"DRAFT": "현재안 미검증", "VALIDATED": "실행 가능 · 최적성 미보장", "INVALID": "검증 실패",
+               "NO_SOLUTION_FOUND": "실행 가능 여부 미확정", "INFEASIBLE": "현재 배정·제약에서 불가능",
+               "ERROR": "계산 오류"}
+COMPARISON_ROWS = ["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율", "바뀐 업체 수 (Baseline 대비)"]
 
 
 @dataclass(frozen=True)
@@ -103,3 +108,96 @@ def has_unsaved_edits(draft: Draft, saved: Sequence[PlanSnapshot], sido_key: str
 def draft_from_snapshot(snapshot: PlanSnapshot, base: SimulationBase, draft: Draft) -> Draft:
     """저장안의 조작으로 새 Draft를 만들어 실행한다. 저장안은 바뀌지 않는다."""
     return start_from([operation_from_json(o) for o in snapshot.operations], base, draft)
+
+
+def plan_label(snapshot: PlanSnapshot) -> str:
+    if snapshot.plan_id == BASELINE_ID or snapshot.name == snapshot.plan_id:
+        return snapshot.plan_id
+    return f"{snapshot.plan_id} {snapshot.name}"
+
+
+def _demand_changes(ref: PlanSnapshot, target: PlanSnapshot) -> tuple[tuple[str, int, int], ...]:
+    """(업체, 기준 물량, 대상 물량), 업체 ID 순."""
+    return tuple((sid, ref.demands[sid], target.demands[sid]) for sid in sorted(target.demands)
+                 if target.demands[sid] != ref.demands[sid])
+
+
+def compare_snapshots(ref: PlanSnapshot, target: PlanSnapshot) -> Comparison:
+    """두 안 비교. 수요 조건은 고른 두 안 사이의 업체별 물량이다(둘 다 저장안일 수 있다)."""
+    if ref.plan_kpis is None or target.plan_kpis is None:
+        raise ValueError("no route KPIs to compare")
+    if ref.sido_key != target.sido_key:
+        raise ValueError(f"plans of different sido: {ref.sido_key}, {target.sido_key}")
+    changes = _demand_changes(ref, target)
+    return Comparison(not changes, changes, ref.plan_kpis, target.plan_kpis)
+
+
+def moved_count(baseline: PlanSnapshot, snapshot: PlanSnapshot) -> int:
+    """Baseline 대비 다른 노선으로 옮긴 업체 수(기획서 §4 업체 변경 건수)."""
+    return len(moved_suppliers(baseline.route_plans(), snapshot.route_plans()))
+
+
+def change_summary(baseline: PlanSnapshot, snapshot: PlanSnapshot) -> str:
+    """Baseline과 최종 노선·물량의 차이: 운행 제외 → 이동(대상 노선끼리 묶음) → 물량. 옮겼다가 되돌린 업체는 없다."""
+    before = {r["route_id"]: r["active"] for r in baseline.routes}
+    parts = [f"{r['route_id']} 운행 제외" for r in snapshot.routes if before[r["route_id"]] and not r["active"]]
+    moves: dict[str, list[str]] = {}
+    for sid, _, to in moved_suppliers(baseline.route_plans(), snapshot.route_plans()):
+        moves.setdefault(to, []).append(sid)
+    parts += [f"{'·'.join(sids)} → {to}" for to, sids in sorted(moves.items())]
+    parts += [f"{sid} 물량 {a} → {b}" for sid, a, b in _demand_changes(baseline, snapshot)]
+    return " · ".join(parts) or "현재 운영"
+
+
+def outcome_text(c: Comparison, reference: str = "기존 운영") -> str:
+    """성과 문구(기획서 §4.1). 양쪽이 검증을 통과한 비교에만 쓴다."""
+    pct = abs(c.cost_pct)
+    if c.cost_diff < 0 and c.same_demand:
+        return f"노선 통합/업체 재배정으로 시뮬레이션상 예상 운송비 지수 {pct:.1f}% 절감"
+    if c.cost_diff < 0:
+        return f"변경된 물량 조건에 맞춰 배차를 조정한 결과, {reference} 대비 예상비용 {pct:.1f}% 절감"
+    if c.cost_diff > 0:
+        return f"예상비용 증가 {pct:.1f}%"
+    return "예상비용 변화 없음"
+
+
+def demand_text(c: Comparison) -> str:
+    if not c.demand_changes:
+        return ""
+    return "수요 조건이 다름: " + ", ".join(f"{sid} {a} → {b}" for sid, a, b in c.demand_changes)
+
+
+def conditions_text(ref: PlanSnapshot, target: PlanSnapshot, c: Comparison) -> str:
+    def same(flag: bool) -> str:
+        return "같음" if flag else "다름"
+    checked = "양쪽 검증 통과" if ref.status == target.status == "VALIDATED" else "검증 미통과 안 포함"
+    return (f"비교 조건: 업체별 수요 {same(c.same_demand)} · 운영 제약 {same(ref.versions[1] == target.versions[1])}"
+            f" · 비용 기준 {same(ref.versions[2] == target.versions[2])} · {checked}")
+
+
+def comparison_table(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnapshot) -> pd.DataFrame:
+    """두 안의 숫자 표(기준, 대상, 차이 = 대상 − 기준). 칸은 모두 글자(숫자·글자가 섞인 열은 화면에서 오류 로그를 남긴다)."""
+    c = compare_snapshots(ref, target)
+    moved = moved_count(baseline, ref), moved_count(baseline, target)
+    rows = [[f"{kpis['vehicles_used']}", f"{kpis['total_distance']:.2f}", f"{kpis['total_cost']:.2f}",
+             f"{kpis['overall_utilization_pct']:.1f}%", f"{n}"] for kpis, n in ((c.before, moved[0]), (c.after, moved[1]))]
+    rows.append([f"{c.diff('vehicles_used'):+d}", f"{c.diff('total_distance'):+.2f}",
+                 f"{c.cost_diff:+.2f} ({c.cost_pct:+.1f}%)", f"{c.diff('overall_utilization_pct'):+.1f}%p",
+                 f"{moved[1] - moved[0]:+d}"])
+    table = pd.DataFrame(list(zip(*rows)), index=COMPARISON_ROWS, columns=[ref.plan_id, target.plan_id, "차이"])
+    table.index.name = "항목"
+    return table
+
+
+def plan_list(baseline: PlanSnapshot, plans: Sequence[PlanSnapshot]) -> pd.DataFrame:
+    """저장 목록: 첫 행 Baseline, 다음은 저장안(저장 순). 바뀐 업체·수요 조건은 Baseline 대비."""
+    def row(p: PlanSnapshot, demand: str, check: str, saved_at: str) -> list[str]:
+        k = p.plan_kpis
+        return [plan_label(p), change_summary(baseline, p), f"{k['vehicles_used']}", f"{k['total_distance']:.2f}",
+                f"{k['total_cost']:.2f}", f"{k['overall_utilization_pct']:.1f}%", f"{moved_count(baseline, p)}",
+                demand, check, saved_at]
+    rows = [row(baseline, "기준", "통과", "—")]
+    rows += [row(p, "다름" if _demand_changes(baseline, p) else "같음", f"통과 · 입력 버전 {p.input_revision}",
+                 p.saved_at or "—") for p in plans]
+    return pd.DataFrame(rows, columns=["시나리오", "변경 요약", "운행 차량", "총 거리", "예상 총비용", "전체 적재율",
+                                       "바뀐 업체", "수요 조건", "검증", "저장 시각"])
