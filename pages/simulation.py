@@ -5,13 +5,15 @@
 선택지는 현재안에서 가능한 조작만 담으므로 Draft.add의 ValueError는 화면에서 나지 않는다(나면 버그).
 """
 import html
+from datetime import datetime
 
 import pandas as pd
 import streamlit as st
 
 from core.analytics import load_band, utilization_pct
 from core.reassignment import ChangeDemand, DeactivateRoute, MoveSupplier, assign
-from core.scenarios import STATUS_TEXT, demand_text, outcome_text
+from core.scenarios import (STATUS_TEXT, demand_text, draft_snapshot, next_plan_id, outcome_text, save_snapshot,
+                            saved_id)
 from core.simulation import (PRESETS, Draft, apply_preset, compare, demand_changes, moved_suppliers, nearest_supplier,
                              preset_operations, risk_changes, route_deltas)
 from core.virtual_clock import to_clock, to_duration
@@ -55,6 +57,8 @@ sidebar(base.baseline.versions)
 if DRAFT_KEY not in st.session_state:
     st.session_state[DRAFT_KEY] = Draft()
 draft: Draft = st.session_state[DRAFT_KEY]
+saved = st.session_state.setdefault("saved_plans", [])  # 모든 시도의 저장안(저장 순), 이 세션에만
+saved_as = saved_id(saved, sido.key, draft.revision)
 preview = assign(base.routes, draft.operations, base.suppliers)
 plans = {r.route_id: r for r in preview.routes}
 result = draft.result
@@ -169,6 +173,17 @@ def on_add() -> None:
     set_draft(session_draft().add(op, base))
 
 
+def on_save() -> None:
+    """두 번 누름이나 예전 화면의 버튼으로 같은 revision을 두 번 저장하지 않도록 저장 직전에 다시 확인한다."""
+    d, plans_ = session_draft(), st.session_state.saved_plans
+    if not d.can_save or saved_id(plans_, sido.key, d.revision) is not None:
+        return
+    plan_id = next_plan_id(plans_)
+    name = st.session_state.get("save_name", "").strip() or plan_id
+    plans_.append(save_snapshot(draft_snapshot(base, d, sido.key), plan_id, name, datetime.now().strftime("%H:%M")))
+    st.session_state.save_name = ""
+
+
 def on_demand_supplier() -> None:
     st.session_state.demand_value = preview.suppliers[chosen("demand_supplier")].base_demand
 
@@ -178,7 +193,7 @@ status = draft.status
 bg, fg = STATUS_COLORS[status]
 with title_row:
     st.html(pill(status_label(status), bg, fg), width="content")
-    st.caption("저장 가능 · 기록은 Phase 3" if draft.can_save else "저장 잠김", width="content")
+    st.caption(f"저장됨 · {saved_as}" if saved_as else "저장 가능" if draft.can_save else "저장 잠김", width="content")
 notice()
 with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     st.caption("예시 사례", width="content")
@@ -187,7 +202,10 @@ with st.container(horizontal=True, vertical_alignment="center", gap="small"):
     st.space("stretch")
     st.button("Undo", key="undo", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().undo()))
     st.button("초기화", key="reset", disabled=not draft.operations, on_click=lambda: set_draft(session_draft().reset()))
-    st.button("저장 · Phase 3", key="save", disabled=True)
+    savable = draft.can_save and saved_as is None
+    st.text_input("이름", key="save_name", label_visibility="collapsed", placeholder=f"이름 (비우면 {next_plan_id(saved)})",
+                  disabled=not savable, width=180)
+    st.button(f"저장됨 · {saved_as}" if saved_as else "저장", key="save", disabled=not savable, on_click=on_save)
 
 # ---- 위: 변경 작업 | 전체 경로도 | 노선 현황 ----
 edit_col, map_col, route_col = st.columns([1, 1.8, 1.2], gap="medium")

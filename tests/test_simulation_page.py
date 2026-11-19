@@ -44,10 +44,10 @@ def click(at, key):
 def test_s1_button_shows_validated_result():
     at = click(run_page(), "preset_S1")
     text = page_text(at)
-    assert "실행 가능 · 최적성 미보장" in text and "저장 가능 · 기록은 Phase 3" in text
+    assert "실행 가능 · 최적성 미보장" in text and "저장 가능" in text and "기록은 Phase 3" not in text
     assert "793.16" in text and "13.5% 절감" in text
     assert all(s in text for s in ("S21 R05 → R06", "S22 R05 → R06", "S23 R05 → R06", "R05 운행 제외"))
-    assert at.button(key="save").disabled
+    assert at.button(key="save").label == "저장" and not at.button(key="save").disabled
 
 
 
@@ -59,6 +59,45 @@ def test_changed_demand_result_shows_demand_condition_and_conditional_saving():
     text = page_text(click(click(at, "add_op"), "run"))
     assert "수요 조건이 다름: S01 10 → 20" in text
     assert "변경된 물량 조건에 맞춰 배차를 조정한 결과, 기존 운영 대비 예상비용 13.5% 절감" in text
+
+
+def test_save_s1_marks_saved_and_locks_until_next_edit():
+    at = click(run_page(), "preset_S1")
+    at.text_input(key="save_name").set_value("R05 제거").run()
+    at = click(at, "save")
+    assert at.button(key="save").label == "저장됨 · SC-001" and at.button(key="save").disabled
+    assert "저장됨 · SC-001" in page_text(at)
+    assert at.session_state.saved_plans[0].name == "R05 제거"
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S01").run()
+    at.number_input(key="demand_value").set_value(20).run()
+    at = click(at, "add_op")
+    assert at.button(key="save").label == "저장" and at.button(key="save").disabled and "저장 잠김" in page_text(at)
+    at = click(at, "run")
+    assert at.button(key="save").label == "저장" and not at.button(key="save").disabled
+
+
+def test_blank_name_uses_plan_id():  # Review Focus 3
+    at = click(run_page(), "preset_S1")
+    at.text_input(key="save_name").set_value("   ").run()
+    assert click(at, "save").session_state.saved_plans[0].name == "SC-001"
+
+
+def test_save_numbers_run_across_sidos():
+    at = click(click(run_page(), "preset_S1"), "save")
+    at.selectbox(key="sido_pick").select("gyeonggi").run()
+    at = click(click(at, "preset_S1"), "save")
+    saved = at.session_state.saved_plans
+    assert [(p.plan_id, p.sido_key) for p in saved] == [("SC-001", "seoul"), ("SC-002", "gyeonggi")]
+    assert at.button(key="save").label == "저장됨 · SC-002"
+
+
+def test_saving_does_not_change_baseline_pages():  # 기획서 §11.1-17
+    at = click(click(run_page(), "preset_S1"), "save")
+    at.switch_page("pages/overview.py")
+    at.run()
+    text = page_text(at)
+    assert "917.05" in text and "317.05" in text and "현재 운영 · Baseline" in text
 
 def test_edit_after_run_shows_stale_result_and_locks_save():
     at = click(run_page(), "preset_S1")
