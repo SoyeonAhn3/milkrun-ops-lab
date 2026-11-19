@@ -89,3 +89,49 @@ def test_sidebar_links_history_page():
     links = [(p.label, p.proto.page) for p in run_page(HISTORY_PAGE).sidebar.get("page_link")]
     assert links == [("운영 현황", "overview"), ("노선 상세", "route_management"), ("시뮬레이션", "simulation"),
                      ("시나리오 기록", "scenario_history")]
+
+
+def test_reedit_loads_saved_plan_into_simulation():
+    at = click(switch(save_s1(run_page()), HISTORY_PAGE), "reedit")
+    text = page_text(at)
+    assert "변경안 · 시뮬레이션" in text and "실행 가능 · 최적성 미보장" in text and "R05 운행 제외" in text
+
+
+def add_s01_demand_20(at):
+    at.radio(key="op_kind").set_value("물량 변경").run()
+    at.selectbox(key="demand_supplier").set_value("S01").run()
+    at.number_input(key="demand_value").set_value(20).run()
+    return click(at, "add_op")
+
+
+def test_reedit_asks_only_with_unsaved_edits():
+    at = switch(add_s01_demand_20(save_s1(run_page())), HISTORY_PAGE)
+    at = click(at, "reedit")
+    assert "서울의 편집 중인 안을 버리고 SC-001 저장안을 불러올까요? 저장하지 않은 변경 5건이 있습니다." in page_text(at)
+    at = click(at, "reedit_cancel")
+    assert "불러올까요?" not in page_text(at) and "두 안 비교" in page_text(at)
+    assert len(at.session_state["sim_draft_seoul"].operations) == 5   # 취소하면 편집 중인 안이 그대로
+    at = click(click(at, "reedit"), "reedit_confirm")
+    text = page_text(at)
+    assert "S01 물량 10 → 20" not in text and "R05 운행 제외" in text and "실행 가능 · 최적성 미보장" in text
+
+
+def test_reedit_locked_for_baseline_target():
+    at = switch(save_s1(run_page()), HISTORY_PAGE)
+    at.selectbox(key="hist_ref").select("SC-001").run()
+    at.selectbox(key="hist_target").select("Baseline").run()
+    assert not at.exception, at.exception
+    assert at.button(key="reedit").disabled and "-123.89" not in page_text(at) and "+123.89 (+15.6%)" in page_text(at)
+
+
+def test_saved_plan_unchanged_after_reedit_and_edit():
+    at = click(switch(save_s1(run_page()), HISTORY_PAGE), "reedit")
+    at = switch(at, SIM_PAGE)  # AppTest는 st.switch_page 뒤의 다음 실행을 처음 화면으로 돌린다(브라우저는 이동한 화면)
+    at = click(click(at, "undo"), "run")
+    assert "검증 실패" in page_text(at)
+    assert round(at.session_state.saved_plans[0].plan_kpis["total_cost"], 2) == 793.16
+
+
+def test_download_buttons_present():
+    at = switch(save_s1(run_page()), HISTORY_PAGE)
+    assert [b.proto.label for b in at.get("download_button")] == ["비교 CSV 내려받기", "JSON 내려받기"]
