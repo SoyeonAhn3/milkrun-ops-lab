@@ -3,6 +3,8 @@ from pathlib import Path
 import anthropic
 import httpx2
 import pytest
+import streamlit as st
+from streamlit.runtime.secrets import Secrets
 from streamlit.testing.v1 import AppTest
 
 import ui.ai_panel
@@ -18,8 +20,15 @@ SUMMARY = {"plan_id": "Baseline", "input_revision": 0}
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    # 개발 PC 환경변수에 키가 있어도 키 없음 테스트가 흔들리지 않게, 앱 전체 질문 수는 테스트마다 0부터
+    """개발 PC의 키(환경변수, .streamlit/secrets.toml)가 테스트에 섞이지 않게 하고, 앱 전체 질문 수는 0부터.
+
+    AppTest는 at.secrets가 비어 있으면 디스크의 secrets.toml을 읽는 전역 st.secrets를 그대로 쓴다.
+    그래서 전역 st.secrets를 빈 Secrets로 바꿔 둔다(AppTest가 at.secrets를 넣을 때와 같은 방식).
+    """
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    no_secrets = Secrets()
+    no_secrets._secrets = {}
+    monkeypatch.setattr(st, "secrets", no_secrets)
     ui.ai_panel.daily_counts.clear()
 
 
@@ -32,7 +41,7 @@ def fake_client(monkeypatch, replies):
 def run_page(page, key=None):
     at = AppTest.from_file(APP, default_timeout=60)
     if key is not None:
-        at.secrets["ANTHROPIC_API_KEY"] = key  # AppTest는 디스크의 secrets.toml을 읽지 않는다
+        at.secrets["ANTHROPIC_API_KEY"] = key  # 이 실행 동안만 전역 st.secrets를 대신한다
     at.switch_page(page)
     at.run()
     assert not at.exception, at.exception
