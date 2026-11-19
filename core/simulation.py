@@ -257,13 +257,17 @@ def preset_operations(name: str, base: SimulationBase) -> tuple[Operation, ...]:
     return {"S2": (targets.move,), "S3": (targets.demand,)}[name]
 
 
-def apply_preset(name: str, base: SimulationBase, draft: Draft) -> Draft:
-    """지금 Draft를 버리고 Baseline에서 사례의 조작을 하나씩 이력에 넣은 뒤 실행한다.
+def start_from(operations: Sequence[Operation], base: SimulationBase, draft: Draft) -> Draft:
+    """지금 Draft를 버리고 Baseline에서 조작을 하나씩 이력에 넣은 뒤 실행한다(예시 사례·저장안 다시 편집).
 
     draft.reset() 대신 지금 코드의 Draft로 새로 시작한다. 코드가 바뀐 뒤 세션에 남은 Draft는 예전 코드의 것이라
     그 메서드가 새 조작을 예전 isinstance 판정으로 처리하기 때문이다.
     """
     draft = Draft(revision=draft.revision + 1)
-    for op in preset_operations(name, base):
+    for op in operations:
         draft = draft.add(op, base)
     return draft.run(base)
+
+
+def apply_preset(name: str, base: SimulationBase, draft: Draft) -> Draft:
+    return start_from(preset_operations(name, base), base, draft)
