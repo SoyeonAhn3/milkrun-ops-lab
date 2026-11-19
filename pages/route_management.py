@@ -103,7 +103,7 @@ with check_col.container(border=True):
                   f" 상한 {to_duration(rules.max_duration, rules)}"),
     ]
     passed = (f'<p style="margin:12px 0 0;font-size:12px;line-height:1.6;color:{MUTED_INK}">기준 계획 전체'
-              f'({report.plan["active_routes"]}노선·{report.plan["supplier_count"]}곳)는 필수 제약 V01~V09를'
+              f'({report.plan["active_routes"]}노선·{report.plan["supplier_count"]}곳)는 필수 제약 V01~V09와 V11을'
               f' 모두 통과했습니다.</p>') if report.validation_passed else ""
     st.html(f'<div style="font-family:{FONT};color:{INK}">{"".join(checks)}{passed}</div>')
 
