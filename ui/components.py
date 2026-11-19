@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from core.data_loader import Sido
+from core.scenarios import ROUTE_STATUS_TEXT
 from ui.baseline_data import load_sidos
 
 ACCENT = "#256abf"
@@ -17,7 +18,8 @@ NOTICE = ("공개 벤치마크(Solomon C101)를 가공한 가상 운영입니다
           "(거리 단위·비용 지수)이고, 시각은 벤치마크 하루를 06:00~16:18로 환산한 가상 시각입니다"
           "(1 시간 단위 = 30초). 모든 차량은 06:00에 FC를 출발한다고 가정합니다.")
 
-CAPACITY_RISK, UNDERLOADED, DEADLINE_ALERT, NORMAL = "Capa 위험", "저적재", "마감 임박", "정상"
+CAPACITY_RISK, UNDERLOADED, DEADLINE_ALERT, NORMAL = (ROUTE_STATUS_TEXT[k] for k in
+                                                      ("CAPACITY_RISK", "UNDERLOADED", "DEADLINE_ALERT", "NORMAL"))
 BASELINE_BADGE, DRAFT_BADGE = "현재 운영 · Baseline", "변경안 · 시뮬레이션"
 SIM_PAGE = "pages/simulation.py"
 HISTORY_PAGE = "pages/scenario_history.py"

@@ -22,6 +22,8 @@ DRAFT_ID = "draft"
 STATUS_TEXT = {"DRAFT": "현재안 미검증", "VALIDATED": "실행 가능 · 최적성 미보장", "INVALID": "검증 실패",
                "NO_SOLUTION_FOUND": "실행 가능 여부 미확정", "INFEASIBLE": "현재 배정·제약에서 불가능",
                "ERROR": "계산 오류"}
+# 노선 적재 구간·위험 → 화면·AI의 글
+ROUTE_STATUS_TEXT = {"NORMAL": "정상", "UNDERLOADED": "저적재", "CAPACITY_RISK": "Capa 위험", "DEADLINE_ALERT": "마감 임박"}
 EXPORT_NOTE = "시뮬레이션 예상값 · 비용 지수 · 실제 운행 실적 아님"
 COMPARISON_ROWS = ["운행 차량", "총 거리 (예상)", "예상 총비용", "전체 적재율", "바뀐 업체 수 (Baseline 대비)"]
 
@@ -120,7 +122,7 @@ def plan_label(snapshot: PlanSnapshot) -> str:
     return f"{snapshot.plan_id} {snapshot.name}"
 
 
-def _demand_changes(ref: PlanSnapshot, target: PlanSnapshot) -> tuple[tuple[str, int, int], ...]:
+def demand_differences(ref: PlanSnapshot, target: PlanSnapshot) -> tuple[tuple[str, int, int], ...]:
     """(업체, 기준 물량, 대상 물량), 업체 ID 순."""
     return tuple((sid, ref.demands[sid], target.demands[sid]) for sid in sorted(target.demands)
                  if target.demands[sid] != ref.demands[sid])
@@ -132,7 +134,7 @@ def compare_snapshots(ref: PlanSnapshot, target: PlanSnapshot) -> Comparison:
         raise ValueError("no route KPIs to compare")
     if ref.sido_key != target.sido_key:
         raise ValueError(f"plans of different sido: {ref.sido_key}, {target.sido_key}")
-    changes = _demand_changes(ref, target)
+    changes = demand_differences(ref, target)
     return Comparison(not changes, changes, ref.plan_kpis, target.plan_kpis)
 
 
@@ -149,7 +151,7 @@ def change_summary(baseline: PlanSnapshot, snapshot: PlanSnapshot) -> str:
     for sid, _, to in moved_suppliers(baseline.route_plans(), snapshot.route_plans()):
         moves.setdefault(to, []).append(sid)
     parts += [f"{'·'.join(sids)} → {to}" for to, sids in sorted(moves.items())]
-    parts += [f"{sid} 물량 {a} → {b}" for sid, a, b in _demand_changes(baseline, snapshot)]
+    parts += [f"{sid} 물량 {a} → {b}" for sid, a, b in demand_differences(baseline, snapshot)]
     return " · ".join(parts) or "현재 운영"
 
 
@@ -201,7 +203,7 @@ def plan_list(baseline: PlanSnapshot, plans: Sequence[PlanSnapshot]) -> pd.DataF
                 f"{k['total_cost']:.2f}", f"{k['overall_utilization_pct']:.1f}%", f"{moved_count(baseline, p)}",
                 demand, check, saved_at]
     rows = [row(baseline, "기준", "통과", "—")]
-    rows += [row(p, "다름" if _demand_changes(baseline, p) else "같음", f"통과 · 입력 버전 {p.input_revision}",
+    rows += [row(p, "다름" if demand_differences(baseline, p) else "같음", f"통과 · 입력 버전 {p.input_revision}",
                  p.saved_at or "—") for p in plans]
     return pd.DataFrame(rows, columns=["시나리오", "변경 요약", "운행 차량", "총 거리", "예상 총비용", "전체 적재율",
                                        "바뀐 업체", "수요 조건", "검증", "저장 시각"])
