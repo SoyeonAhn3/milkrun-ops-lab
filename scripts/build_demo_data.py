@@ -15,7 +15,7 @@ from core.baseline_generator import CapacitySearch, angular_order, assign_addres
 from core.constraint_validator import RoutePlan, RouteSchedule, Violation, validate_plan
 from core.data_loader import (AddressCandidate, OperationRules, Supplier, load_rules, load_sidos, parse_solomon,
                               sido_suppliers, write_suppliers_csv)
-from core.reassignment import MoveSupplier, Operation, apply_operations
+from core.reassignment import apply_operations, operation_to_json
 from core.route_optimizer import RouteSolver
 from core.simulation import decide_status, scenario_targets
 
@@ -103,13 +103,6 @@ def _violations_json(violations: Sequence[Violation]) -> list[dict]:
     return [dataclasses.asdict(v) for v in violations]
 
 
-def _operation_json(op: Operation) -> dict:
-    if isinstance(op, MoveSupplier):
-        return {"type": "move_supplier", "supplier_id": op.supplier_id,
-                "from_route": op.from_route, "to_route": op.to_route}
-    return {"type": "deactivate_route", "route_id": op.route_id}
-
-
 def _write_json(obj: dict, path: Path) -> None:
     path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -142,7 +135,7 @@ def write_demo_files(result: CapacitySearch, suppliers: Mapping[str, Supplier], 
     _write_json({
         "base_version": rules.baseline_version, **versions,
         "comparison": {"same_supplier_demand": True, "same_constraints": True, "same_cost_model": True},
-        "operations": [_operation_json(op) for op in improvement.operations],
+        "operations": [operation_to_json(op) for op in improvement.operations],
         "before_kpi": _kpi(before_schedules, capacity, rules),
         "after_kpi": _kpi(list(after.schedules.values()), capacity, rules),
         "after_routes": [_route_json(r, after.schedules.get(r.route_id), capacity, rules)

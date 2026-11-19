@@ -6,7 +6,7 @@ import pytest
 from core.constraint_validator import RoutePlan
 from core.data_loader import Supplier
 from core.reassignment import (ChangeDemand, DeactivateRoute, MoveSupplier, apply_operations, assign,
-                               operation_from_json)
+                               operation_from_json, operation_to_json)
 from core.route_optimizer import RouteSolver
 
 DEMO = Path(__file__).resolve().parents[1] / "data/demo/seoul"
@@ -86,3 +86,9 @@ def test_operation_from_json_reads_known_improvement():
     ops = [operation_from_json(o) for o in
            json.loads((DEMO / "known_improvement.json").read_text(encoding="utf-8"))["operations"]]
     assert ops[0] == MoveSupplier("S21", "R05", "R06") and ops[-1] == DeactivateRoute("R05")
+
+
+@pytest.mark.parametrize("op", [MoveSupplier("S21", "R05", "R06"), DeactivateRoute("R05"), ChangeDemand("S15", 52)])
+def test_operation_json_round_trip(op):
+    assert operation_from_json(operation_to_json(op)) == op
+    assert operation_to_json(ChangeDemand("S15", 52)) == {"type": "change_demand", "supplier_id": "S15", "new_demand": 52}

@@ -113,10 +113,22 @@ def apply_operations(routes: Sequence[RoutePlan], operations: Sequence[Operation
     return ReplayResult(new_routes, route_results, check, assignment.suppliers)
 
 
+def operation_to_json(op: Operation) -> dict:
+    """조작 한 개를 JSON 사전으로(known_improvement.json·저장안과 같은 모양)."""
+    if isinstance(op, MoveSupplier):
+        return {"type": "move_supplier", "supplier_id": op.supplier_id,
+                "from_route": op.from_route, "to_route": op.to_route}
+    if isinstance(op, DeactivateRoute):
+        return {"type": "deactivate_route", "route_id": op.route_id}
+    return {"type": "change_demand", "supplier_id": op.supplier_id, "new_demand": op.new_demand}
+
+
 def operation_from_json(obj: dict) -> Operation:
-    """known_improvement.json의 조작 한 개."""
+    """known_improvement.json·저장안의 조작 한 개."""
     if obj["type"] == "move_supplier":
         return MoveSupplier(obj["supplier_id"], obj["from_route"], obj["to_route"])
     if obj["type"] == "deactivate_route":
         return DeactivateRoute(obj["route_id"])
+    if obj["type"] == "change_demand":
+        return ChangeDemand(obj["supplier_id"], obj["new_demand"])
     raise ValueError(f"unknown operation type {obj['type']}")
