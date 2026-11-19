@@ -58,7 +58,7 @@ REVISION = {"type": "integer", "description": "그 계획의 입력 버전. Base
 TOOLS = [
     {"name": "get_operation_summary",
      "description": "계획 하나의 데이터 기준·검증 상태·전체 KPI·노선별 요약·위험 노선·Baseline 대비 변경을 돌려준다. "
-                    "경로 KPI가 없는 계획(미실행·해 미발견·불가능 입증)은 거리·비용·시각 없이 상태와 적재 미리보기만 준다.",
+                    "검증을 통과하지 않은 계획(미실행·해 미발견·불가능 입증·오류·검증 실패)은 거리·비용·시각 없이 상태·사유와 적재 미리보기만 준다.",
      "input_schema": _schema(plan_id=PLAN_ID, input_revision=REVISION), "strict": True},
     {"name": "get_route_details",
      "description": "계획의 노선 하나: 방문 순서, 업체별 물량·도착·상차 시작·대기·상차 시작 여유·누적 적재, "
@@ -124,7 +124,7 @@ def operation_summary(context: AIContext, plan_id: str, input_revision: int) -> 
     if p.plan_id != BASELINE_ID:
         out["changes"] = {"summary": change_summary(baseline, p), "moved_suppliers": moved_count(baseline, p),
                           "demand_changes": [f"{sid} {a} → {b}" for sid, a, b in demand_differences(baseline, p)]}
-    if p.plan_kpis is None:
+    if p.status != "VALIDATED":  # 설계 6.3: 검증 실패 안도 경로 숫자 없이 미리보기만
         out["plan_kpis"] = None
         out["routes"] = [{"route_id": r["route_id"], "active": r["active"], "supplier_ids": r["supplier_ids"],
                           **(_preview(p, r, _capacity(context)) if r["active"] else {})} for r in p.routes]
@@ -157,7 +157,7 @@ def route_details(context: AIContext, plan_id: str, input_revision: int, route_i
            "route_id": route_id, "active": route["active"]}
     if not route["active"]:
         return {**out, "stops": [], "message": "운행 제외 노선"}
-    if p.plan_kpis is None:
+    if p.status != "VALIDATED":
         return {**out, **_preview(p, route, _capacity(context)), "issues": list(p.issues),
                 "stops": [{"supplier_id": sid, "demand": p.demands[sid]} for sid in route["supplier_ids"]]}
     rules = context.rules
@@ -180,15 +180,14 @@ def route_details(context: AIContext, plan_id: str, input_revision: int, route_i
 
 def scenario_comparison(context: AIContext, plan_a: str, revision_a: int, plan_b: str, revision_b: int) -> dict:
     a, b = _plan(context, plan_a, revision_a), _plan(context, plan_b, revision_b)
-    if a.plan_kpis is None or b.plan_kpis is None:
-        raise ToolInputError("경로 KPI가 없는 계획은 비교할 수 없습니다")
+    unchecked = [f"{p.plan_id} {STATUS_TEXT[p.status]}" for p in (a, b) if p.status != "VALIDATED"]
+    if unchecked:
+        raise ToolInputError(f"검증을 통과한 계획만 비교할 수 있습니다: {', '.join(unchecked)}")
     c = compare_snapshots(a, b)
-    validated = a.status == b.status == "VALIDATED"
     return {"basis": [_basis(a), _basis(b)], "note": EXPORT_NOTE,
             "table": comparison_table(context.plans[BASELINE_ID], a, b).reset_index().to_dict("records"),
             "conditions": conditions_text(a, b, c), "demand": demand_text(c),
-            "outcome": outcome_text(c, reference_name(a)) if validated
-            else "검증을 통과하지 못한 안이 있어 성과 문구가 없습니다. 위 값은 미리보기입니다."}
+            "outcome": outcome_text(c, reference_name(a))}
 
 
 HANDLERS: dict[str, Callable[..., dict]] = {"get_operation_summary": operation_summary,
@@ -210,7 +209,7 @@ def _summary_lines(s: dict) -> list[str]:
     lines = [f"**{s['basis']}**"]
     k = s["plan_kpis"]
     if k is None:
-        lines.append("경로 KPI 없음: " + " / ".join(s["issues"]))
+        lines.append("사유: " + " / ".join(s["issues"]))
         lines += [f"- {r['route_id']}: " + ("운행 제외" if not r["active"] else
                   f"{', '.join(r['supplier_ids'])} · 적재 {r['load_preview']} ({r['utilization_preview_pct']:.1f}%) · {r['note']}")
                   for r in s["routes"]]
@@ -218,8 +217,6 @@ def _summary_lines(s: dict) -> list[str]:
         lines.append(f"운행 차량 {k['vehicles_used']} · 총 거리 {k['total_distance']:.2f} · "
                      f"예상 총비용 {k['total_cost']:.2f} · 전체 적재율 {k['overall_utilization_pct']:.1f}%")
         lines.append("위험 노선: " + (", ".join(s["risks"]) or "없음"))
-        if s["issues"]:
-            lines.append("검증 실패: " + "; ".join(s["issues"]))
     if "changes" in s:
         lines.append(f"Baseline 대비 변경: {s['changes']['summary']}")
     return lines

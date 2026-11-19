@@ -129,9 +129,9 @@ def demand_differences(ref: PlanSnapshot, target: PlanSnapshot) -> tuple[tuple[s
 
 
 def compare_snapshots(ref: PlanSnapshot, target: PlanSnapshot) -> Comparison:
-    """두 안 비교. 수요 조건은 고른 두 안 사이의 업체별 물량이다(둘 다 저장안일 수 있다)."""
-    if ref.plan_kpis is None or target.plan_kpis is None:
-        raise ValueError("no route KPIs to compare")
+    """검증을 통과한 두 안 비교. 수요 조건은 고른 두 안 사이의 업체별 물량이다(둘 다 저장안일 수 있다)."""
+    if ref.status != "VALIDATED" or target.status != "VALIDATED":
+        raise ValueError(f"only VALIDATED plans can be compared, got {ref.status}, {target.status}")
     if ref.sido_key != target.sido_key:
         raise ValueError(f"plans of different sido: {ref.sido_key}, {target.sido_key}")
     changes = demand_differences(ref, target)
@@ -176,9 +176,8 @@ def demand_text(c: Comparison) -> str:
 def conditions_text(ref: PlanSnapshot, target: PlanSnapshot, c: Comparison) -> str:
     def same(flag: bool) -> str:
         return "같음" if flag else "다름"
-    checked = "양쪽 검증 통과" if ref.status == target.status == "VALIDATED" else "검증 미통과 안 포함"
     return (f"비교 조건: 업체별 수요 {same(c.same_demand)} · 운영 제약 {same(ref.versions[1] == target.versions[1])}"
-            f" · 비용 기준 {same(ref.versions[2] == target.versions[2])} · {checked}")
+            f" · 비용 기준 {same(ref.versions[2] == target.versions[2])} · 양쪽 검증 통과")
 
 
 def comparison_table(baseline: PlanSnapshot, ref: PlanSnapshot, target: PlanSnapshot) -> pd.DataFrame:

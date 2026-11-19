@@ -124,16 +124,26 @@ def test_comparison_tool_matches_history_page(b, sc1):
 def test_comparison_without_route_kpis_is_rejected(b, d6):
     text, err = run_tool(ctx("simulation", [b, d6], ("draft",)), "compare_scenarios",
                          {"plan_a": "Baseline", "revision_a": 0, "plan_b": "draft", "revision_b": 6})
-    assert err and "경로 KPI가 없는 계획은 비교할 수 없습니다" in text
+    assert err and "검증을 통과한 계획만 비교할 수 있습니다: draft 현재안 미검증" in text
 
 
-def test_comparison_with_unvalidated_plan_has_no_outcome(base, b):
-    invalid = draft_snapshot(base, apply_preset("S1", base, Draft()).undo().run(base), "seoul")  # V11 위반
+def test_invalid_draft_has_no_route_numbers(base, b):  # 설계 6.3: 검증 실패 안도 거리·비용·시각 없이 미리보기만
+    invalid = draft_snapshot(base, apply_preset("S1", base, Draft()).undo().run(base), "seoul")  # R05 업체 0곳, V11
     assert invalid.status == "INVALID" and invalid.plan_kpis is not None
-    out = json.loads(run_tool(ctx("simulation", [b, invalid], ("draft",)), "compare_scenarios",
-                              {"plan_a": "Baseline", "revision_a": 0, "plan_b": "draft", "revision_b": 6})[0])
-    assert "절감" not in out["outcome"] and "미리보기" in out["outcome"]
-    assert out["conditions"].endswith("검증 미통과 안 포함")
+    c = ctx("simulation", [b, invalid], ("draft",))
+    out = json.loads(run_tool(c, "get_operation_summary", {"plan_id": "draft", "input_revision": 6})[0])
+    assert out["status_text"] == "검증 실패" and out["plan_kpis"] is None and out["issues"] == ["V11 R05 0 suppliers < 3"]
+    assert "total_cost" not in json.dumps(out) and "route_cost" not in json.dumps(out)
+    r06 = next(r for r in out["routes"] if r["route_id"] == "R06")
+    assert r06["load_preview"] == sum(invalid.demands[s] for s in r06["supplier_ids"])
+    assert r06["note"] == "적재 미리보기 · 시간·경로 미검증"
+    detail = json.loads(run_tool(c, "get_route_details", {"plan_id": "draft", "input_revision": 6, "route_id": "R06"})[0])
+    assert "return_clock" not in detail and "distance" not in json.dumps(detail)
+    text, err = run_tool(c, "compare_scenarios", {"plan_a": "Baseline", "revision_a": 0, "plan_b": "draft",
+                                                  "revision_b": 6})
+    assert err and "검증을 통과한 계획만 비교할 수 있습니다: draft 검증 실패" in text
+    summary = fallback_summary(c)
+    assert "입력 버전 6 · 검증 실패" in summary and "V11 R05" in summary and "예상 총비용" not in summary
 
 
 def test_tools_do_not_change_snapshots(b, sc1, d6):
