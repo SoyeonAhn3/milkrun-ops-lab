@@ -133,6 +133,16 @@ def test_compare_rejects_missing_kpis_and_other_sido(base, sc1):
         compare_snapshots(b, dataclasses.replace(sc1, sido_key="gyeonggi"))
 
 
+def test_compare_rejects_invalid_plan_with_route_kpis(base, s1):
+    b = baseline_snapshot(base, "seoul")
+    invalid = draft_snapshot(base, s1.undo().run(base), "seoul")  # R05 업체 0곳, V11
+    assert invalid.status == "INVALID" and invalid.plan_kpis is not None
+    with pytest.raises(ValueError, match="only VALIDATED"):
+        compare_snapshots(b, invalid)
+    with pytest.raises(ValueError, match="only VALIDATED"):
+        compare_snapshots(invalid, b)
+
+
 def test_plan_list_rows(base, sc1):
     rows = plan_list(baseline_snapshot(base, "seoul"), [sc1])
     assert rows.iloc[0].tolist() == ["Baseline", "현재 운영", "6", "317.05", "917.05", "63.9%", "0", "기준", "통과", "—"]
